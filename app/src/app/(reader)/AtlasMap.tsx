@@ -12,7 +12,12 @@ export function frame(places:Pin[]):View{
   if(!pts.length)return world
   const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y)
   const w=Math.max(...xs)-Math.min(...xs),h=Math.max(...ys)-Math.min(...ys)
-  return {x:Math.min(...xs)+w/2,y:Math.min(...ys)+h/2,zoom:clamp(Math.min(2500/w,1150/h),1,10)}
+  // A continental outline provides no local context at street-level zoom.
+  // Keep nearby coasts and islands visible for single or coincident pins.
+  const zoom=w+h===0?1.6:clamp(Math.min(2500/w,1150/h),1,10)
+  const x=clamp(Math.min(...xs)+w/2,1800/zoom,3600-1800/zoom)
+  const y=clamp(Math.min(...ys)+h/2,900/zoom,1800-900/zoom)
+  return {x,y,zoom}
 }
 
 export function AtlasMap({places,stops,current,pick,view,move,demo}:{demo:boolean;places:Pin[];stops:Stop[];current?:number;

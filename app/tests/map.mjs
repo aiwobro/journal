@@ -168,6 +168,11 @@ async function browserTest({base,pw,trip,latest,id}){
       await p.locator('#chosenTrip').click();await p.getByRole('heading',{name:trip.title}).waitFor()
       await p.getByText('← 返回山外足迹').click();await p.getByRole('heading',{name:'山外足迹'}).waitFor()
       await p.waitForFunction(box=>document.querySelector('.atlasSurface svg')?.getAttribute('viewBox')===box,saved)
+      await p.locator('#chosen').click()
+      await p.getByRole('heading',{name:'到访记忆'}).waitFor()
+      assert(Number((await svg.getAttribute('viewBox')).split(' ')[2])>=2000,'single place retains regional context')
+      await p.getByText('← 返回山外足迹').click()
+      await p.getByRole('heading',{name:'山外足迹'}).waitFor()
       assert.equal(docs,1);await p.getByText('仅看列表').click();assert.equal(await p.locator('.atlasSurface').count(),0)
       await p.close();console.log('PASS map cold load, filters, stops, pan/zoom and SPA return',width)
     }
