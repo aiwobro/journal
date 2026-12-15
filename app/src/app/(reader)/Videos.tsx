@@ -1,7 +1,7 @@
 'use client'
 
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
-import {Header,Icon} from './Browse'
+import {Header,Icon,travelOrigin} from './Browse'
 import {Footer} from './Journal'
 import {listingSource} from './sections'
 
@@ -79,6 +79,8 @@ export function VideoDetail({film,root='/'}:{film:Film;root?:string}){
   const [back,setBack]=useState(index)
   useEffect(()=>{
     const source=listingSource()
+    const travel=travelOrigin(root)
+    if(travel){setBack(travel);return}
     if(!source)return
     const prev=new URL(source)
     if(prev.origin!==location.origin||prev.pathname!=='/videos'&&!(root!=='/'&&prev.searchParams.has('videos')))return
@@ -87,7 +89,7 @@ export function VideoDetail({film,root='/'}:{film:Film;root?:string}){
   },[index,root,film.id])
   return <div id="top"><Header root={root} videos/>
     <main className="filmDetail wrap" data-restricted={film.restricted||undefined}>
-      <a className="filmLink" href={back}>← 全部影记</a>
+      <a className="filmLink" href={back}>← {back.includes('/map/')||/\?(places|trips)=/.test(back)?'返回足迹':'全部影记'}</a>
       <FilmPlayer film={film}/>
       <div className="column"><span className="eyebrow">山外影记　/　{duration(film.seconds)}</span>
         <h1>{film.title}</h1>

@@ -1,0 +1,31 @@
+.travelPage{min-height:85svh;padding:calc(var(--bar) + clamp(28px,5vw,70px)) 0 64px}
+.travelHead,.travelFilters,.mapTools,.travelLinks a{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.travelHead{align-items:end;justify-content:space-between;margin:12px 0 28px}
+.travelHead h1{font:500 clamp(34px,4vw,54px)/1.4 var(--serif);letter-spacing:.05em}
+.travelHead p{font:20px/1.6 var(--inkfont);color:var(--sub)}
+.travelFilters{margin-bottom:20px}
+.travelFilters select,.travelFilters button,.travelMore{border:1px solid var(--line);background:var(--paper);border-radius:24px;color:var(--ink);min-height:44px;padding:6px 14px;font:inherit;font-size:16px;max-width:220px}
+.travelFilters button:last-child{margin-left:auto;background:var(--ink);color:var(--page)}
+.atlasGrid{display:grid;grid-template-columns:minmax(0,2.65fr) minmax(240px,1fr);gap:18px}
+.atlasGrid aside,.memoryCards a,.atlas{border-radius:20px;background:var(--paper);border:1px solid var(--line);overflow:hidden}
+.atlasGrid aside{display:flex;flex-direction:column;justify-content:center;gap:14px;padding:clamp(20px,3vw,36px);background:radial-gradient(circle at 85% 5%,var(--tint),transparent 55%),var(--paper)}
+.atlasGrid aside img,.memoryCards img{width:100%;height:clamp(100px,12vw,155px);border-radius:12px;object-fit:cover}.memoryCards img{margin-bottom:16px}
+@media(max-width:800px){.atlasGrid aside:has(img){display:grid;grid-template-columns:minmax(70px,30%) 1fr;align-items:center}.atlasGrid aside img{grid-row:1/6;height:100%;max-height:165px}.atlasGrid aside>*:not(img){grid-column:2}}
+.atlasGrid h2,.memoryCards h3,.travelLinks h2{font-family:var(--serif);font-weight:500}
+.atlasGrid h2{font-size:28px}.atlasGrid aside p,.travelStats,.memoryCards small,.travelLinks span{color:var(--sub)}
+.atlasSurface{aspect-ratio:2;position:relative;overflow:hidden;background:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px),var(--wash);background-size:12.5% 25%;cursor:grab;user-select:none}
+.atlasSurface:focus-visible{outline:3px solid var(--sun);outline-offset:-3px}
+.atlasSurface svg{width:100%;height:100%;position:absolute;color:color-mix(in srgb,var(--accent) 27%,var(--tint))}
+.atlasSurface span{position:absolute;inset:42% 0;text-align:center}
+.mapPin{position:absolute;width:44px;height:44px;transform:translate(-50%,-50%);display:grid;place-content:center;border-radius:100%}
+.mapPin b{min-width:17px;min-height:17px;padding:0 3px;color:#fff;background:#265748;line-height:18px;border-radius:16px;font-size:12px;border:2px solid #fff;box-shadow:0 2px 7px #07231e66}
+.mapPin[aria-pressed=true] b{background:#b44b16;box-shadow:0 0 0 6px #e47b3a55}
+.mapTools{justify-content:center;gap:2px;margin:6px 0}.mapTools button{min-width:44px;min-height:44px;border-radius:18px;font-size:14px;padding:0 9px}
+.mapTools [aria-pressed=true],.mapTools button:hover{background:var(--tint)}.mapTools button:disabled{opacity:.45}
+.atlas small{display:block;color:var(--sub);padding:0 14px 12px;font-size:12px}.atlas small a{text-decoration:underline}
+.travelStats{margin:22px 0}.travelLink{color:var(--accent);scroll-margin-top:calc(var(--bar) + 20px)}
+.travelLink:hover{text-decoration:underline;text-underline-offset:5px}.travelText{font:18px/1.9 var(--serif);white-space:pre-line;margin-bottom:28px}
+.memoryCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.memoryCards a{padding:24px}.memoryCards h3{margin-top:12px;font-size:21px;color:var(--ink)}
+.travelMore{display:block;margin:20px auto}.travelLinks{margin-top:40px}.travelLinks h2{margin-bottom:18px}.travelLinks a{padding:16px 0;justify-content:space-between;border-top:1px solid var(--line);font-size:17px}.travelLinks span{font-size:14px}
+@media(max-width:800px){.atlasGrid{grid-template-columns:100%}.atlasGrid aside{gap:6px}.atlasGrid h2{font-size:23px}.memoryCards{grid-template-columns:repeat(2,minmax(0,1fr))}.travelFilters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.travelFilters>*{min-width:0;width:100%}.travelFilters select,.travelFilters button{max-width:none;padding:6px 9px}.travelHead p{font-size:17px}.mapTools button{padding:0 6px}}
+@media(max-width:530px){.memoryCards{grid-template-columns:1fr}.atlasGrid,.memoryCards{gap:12px}.travelStats{font-size:13px}.travelPage.wrap{width:92%}.travelPage .atlas{border-radius:15px}.memoryCards a{padding:18px}}

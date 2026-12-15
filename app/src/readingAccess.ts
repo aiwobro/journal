@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 
 export type Audience = 'public' | 'link' | 'password' | 'private'
-export type Resource = 'album' | 'music' | 'post' | 'video'
+export type Resource = 'album' | 'music' | 'post' | 'video' | 'places' | 'trips'
 type Edition = { resource?: Resource; id: number; updatedAt: string; createdAt: string; visibility: Audience }
 export const lifetime = 12 * 3600
 const digestPattern = /^[\da-f]{32}:[\da-f]{64}$/
@@ -52,7 +52,7 @@ export function attemptBudget() {
 
 function sign(post: Edition, purpose: string, secret: string) {
   return createHmac('sha256', secret)
-    .update(JSON.stringify([post.resource === 'video' ? 'shanwai:video:1' : post.resource === 'music' ? 'shanwai:music:1' : post.resource === 'album' ? 'shanwai:album:1' : 'shanwai:read:1', purpose, post.id, post.createdAt, post.updatedAt, post.visibility]))
+    .update(JSON.stringify([post.resource && post.resource !== 'post' ? 'shanwai:'+post.resource+':1' : 'shanwai:read:1', purpose, post.id, post.createdAt, post.updatedAt, post.visibility]))
     .digest('base64url')
 }
 

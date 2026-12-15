@@ -13,6 +13,7 @@ import sharp from 'sharp'
 import { clip } from './videoLibrary'
 import { sound } from './soundLibrary'
 import { albumPhotos } from './albumRules'
+import { travelCollection } from './travelCollections'
 import { comments } from './comments'
 import { letters } from './letters'
 import { newDigest, validDigest, validPassword } from './readingAccess'
@@ -371,7 +372,9 @@ export default buildConfig({
     importMap: { baseDir: src }, meta: { titleSuffix: ' · 山外手记' },
   },
   i18n: { supportedLanguages: { zh }, fallbackLanguage: 'zh' },
-  collections: [users, media, posts, albums, music, videos, comments, letters],
+  collections: [users, media, posts, albums, music, videos, comments, letters,
+    travelCollection('places',editionFields('private'),editionHooks,owner),
+    travelCollection('trips',editionFields('private'),editionHooks,owner)],
   graphQL: { disable: true },
   sharp,
   upload: { limits: { fileSize: 12 * 1024 * 1024, files: 1 }, abortOnLimit: true },

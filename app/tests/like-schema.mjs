@@ -28,7 +28,7 @@ function schema(database){
 try{
   for(const {sql} of old.prepare("SELECT sql FROM sqlite_schema WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%' AND sql IS NOT NULL ORDER BY type DESC").all())db.exec(sql)
   const target=process.argv[4] ?? 'v5.3'
-  assert.match(target,/^(v5\.[34]|v6\.[123])$/)
+  assert.match(target,/^(v5\.[34]|v6\.[1234])$/)
   db.exec(readFileSync('migrations/'+target+'.sql','utf8'))
   const expected=schema(fresh)
   assert(expected.some(t=>t.name==='post_likes'))

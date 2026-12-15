@@ -18,7 +18,7 @@ export function Icon({ name }: {name: keyof typeof paths}) {
   </svg>
 }
 
-export function Header({ root, section, overlay = false, board = false, albums = false, videos = false, music = false }: { root: string; section?: Category; overlay?: boolean; board?: boolean; albums?: boolean; videos?:boolean; music?: boolean }) {
+export function Header({ root, section, overlay = false, board = false, travel=false, albums = false, videos = false, music = false }: { root: string; section?: Category; overlay?: boolean; board?: boolean; travel?:boolean; albums?: boolean; videos?:boolean; music?: boolean }) {
   const [open, setOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -49,6 +49,7 @@ export function Header({ root, section, overlay = false, board = false, albums =
         <a href={root === '/' ? '/albums' : root+'?albums=1'} aria-current={albums ? 'page' : undefined}>相册</a>
         <a href={root === '/' ? '/videos' : root+'?videos=1'} aria-current={videos ? 'page' : undefined}>视频</a>
         <a href={root === '/' ? '/music' : root+'?music=1'} aria-current={music ? 'page' : undefined}>音乐</a>
+        <a href={root === '/' ? '/map' : root+'?map=1'} aria-current={travel ? 'page' : undefined}>足迹</a>
         <a href={root === '/' ? '/guestbook' : root+'?guestbook=1'} aria-current={board ? 'page' : undefined}>留言板</a>
       </nav>
     </div>
@@ -58,19 +59,30 @@ export function Header({ root, section, overlay = false, board = false, albums =
 const pad = (n: number) => String(n).padStart(2, '0')
 
 // Preserve the listing and its page, never an arbitrary referrer or external URL.
+export function travelOrigin(root:string){
+  const source=listingSource()
+  if(!source)return
+  const url=new URL(source)
+  if(url.origin!==location.origin)return
+  if(root==='/'&&/^\/map\/(places|trips)\/[1-9]\d*$/.test(url.pathname))return url.pathname
+  if(root!=='/'&&url.pathname===location.pathname&&/^\?(places|trips)=[1-9]\d*$/.test(url.search))return root+url.search
+}
 export function Back({ root, id }: {root: string; id: string}) {
   const [href, setHref] = useState(listing(root))
+  const [footprint,mark]=useState(false)
   useEffect(() => {
     const source = listingSource()
     if (!source) return
     const from = new URL(source)
     const home = new URL(root, location.href)
+    const travel=travelOrigin(root)
+    if(travel){setHref(travel);mark(true);return}
     if (from.origin !== home.origin || from.pathname !== home.pathname || from.searchParams.has('post')) return
     const category = sections.find(key => key === from.searchParams.get('category'))
     const page = from.searchParams.get('page') ?? '1'
     if (/^[1-9]\d{0,5}$/.test(page)) setHref(listing(root, category, +page).replace('#notes', '#' + id))
   }, [id, root])
-  return <a className="back" href={href}>← 返回手记</a>
+  return <a className="back" href={href}>← {footprint?'返回足迹':'返回手记'}</a>
 }
 
 export function Cover({ entries }: {entries: Entry[]}) {

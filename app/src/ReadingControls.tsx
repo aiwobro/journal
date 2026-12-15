@@ -32,7 +32,7 @@ export function ReadingControls() {
   const input = useRef<HTMLInputElement>(null)
   const [saving, setSaving] = useState(false)
   const [link, setLink] = useState('')
-  const url = (collectionSlug === 'videos' ? '/videos/' : collectionSlug === 'music' ? '/music/' : collectionSlug === 'albums' ? '/albums/' : '/p/') + id
+  const url = (collectionSlug === 'places' || collectionSlug === 'trips' ? '/map/'+collectionSlug+'/' : collectionSlug === 'videos' ? '/videos/' : collectionSlug === 'music' ? '/music/' : collectionSlug === 'albums' ? '/albums/' : '/p/') + id
 
   async function save() {
     const password = input.current?.value ?? ''

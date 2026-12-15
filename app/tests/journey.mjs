@@ -271,6 +271,10 @@ try{
     const {videoTest}=await import('./video.mjs')
     await videoTest({base,folder,request,phone,bob,admin,pw,image,content,secret})
   }
+  if(['1','map','api'].includes(process.env.SITE_BROWSER)){
+    const {mapTest}=await import('./map.mjs')
+    await mapTest({base,request,phone,bob,admin,pw,content,image,secret})
+  }
   console.log('RSS at end (MiB):',mem())
 }finally{
   clearInterval(monitor)

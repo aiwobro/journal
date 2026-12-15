@@ -54,7 +54,7 @@ export async function publishedGate(raw: string) {
 }
 
 export const cookieName = (id: number, resource:Resource = 'post') =>
-  (resource==='video' ? 'sw-video-' : resource==='music' ? 'sw-music-' : resource==='album' ? 'sw-album-' : 'sw-read-') + id
+  'sw-' + (resource==='post'?'read':resource) + '-' + id
 
 type Policy = Pick<Post, 'id' | 'visibility' | 'createdAt' | 'updatedAt' | 'owner' | 'commentsEnabled'> & { resource?: Resource }
 

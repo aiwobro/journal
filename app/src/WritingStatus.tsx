@@ -126,7 +126,7 @@ export function Unpublish() {
   const { submit } = useForm()
   if (!id || !hasPublishedDoc || !hasPublishPermission) return null
   async function withdraw() {
-    if (!window.confirm(collectionSlug === 'videos' ? '撤回后，视频和封面将停止接受新请求，引用它的手记不再展示此片。继续吗？' : collectionSlug === 'music' ? '撤回后，访客将不能继续请求音乐，手记和相册也不再展示这首配乐。继续吗？' : collectionSlug === 'albums' ? '撤回后，本相册及其照片链接将停止访问，其他手记和相册不受影响。继续吗？' : '撤稿后，访客将无法阅读这篇手记或访问文中的照片。继续吗？')) return
+    if (!window.confirm(collectionSlug === 'places' || collectionSlug === 'trips' ? '撤回后，访客将无法继续读取，相关足迹和路线也会从地图移除。继续吗？' : collectionSlug === 'videos' ? '撤回后，视频和封面将停止接受新请求，引用它的手记不再展示此片。继续吗？' : collectionSlug === 'music' ? '撤回后，访客将不能继续请求音乐，手记和相册也不再展示这首配乐。继续吗？' : collectionSlug === 'albums' ? '撤回后，本相册及其照片链接将停止访问，其他手记和相册不受影响。继续吗？' : '撤稿后，访客将无法阅读这篇手记或访问文中的照片。继续吗？')) return
     const result = await submit({
       method: 'PATCH', action: '/api/' + collectionSlug + '/' + id + '?depth=0',
       overrides: { _status: 'draft', updatedAt: data?.updatedAt }, skipValidation: true,

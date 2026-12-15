@@ -67,3 +67,12 @@
   .field-type input[type="text"], .field-type input[type="email"],
   .field-type input[type="password"], [contenteditable=true] { font-size: 16px; }
 }
+.travelEdit{margin:0 0 2rem;padding:1rem;border:1px solid var(--theme-elevation-200);min-width:0;border-radius:10px;overflow-wrap:anywhere}
+.travelEdit legend,.travelEdit strong{font-weight:600}
+.travelEdit label,.travelEdit section{display:block;margin:.8rem 0}
+.travelEdit section{border-top:1px solid var(--theme-elevation-200);padding-top:1rem}
+.travelEdit button,.travelEdit input:not([type=checkbox]),.travelEdit select{min-height:44px;color:inherit;background:var(--theme-elevation-50);border:1px solid var(--theme-elevation-200);padding:.45rem .7rem;border-radius:6px;max-width:100%;font-size:16px}
+.travelEdit input:not([type=checkbox]),.travelEdit select{display:block;width:100%}
+.travelEdit button{margin:4px 6px 4px 0;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.travelEdit button:disabled{opacity:.45}
+.travelEdit [role=alert]{padding:12px;border-left:3px solid #ce7337}

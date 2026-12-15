@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH)
-assert.match(process.env.SITE_DATA_DIR,/^\.runs\/nav-v63-[A-Za-z0-9]+$/)
+assert.match(process.env.SITE_DATA_DIR,/^\.runs\/nav-v6[34]-[A-Za-z0-9]+$/)
 const init = spawnSync(process.execPath,['--import','tsx','scripts/init.ts'],{env:{...process.env,NODE_ENV:'development',ADMIN_PASSWORD:randomBytes(32).toString('hex'),ADMIN_EMAIL:'demo@example.test',ADMIN_NAME:'隔离测试'},stdio:'ignore',timeout:30000})
 assert.equal(init.status,0)
 const picker=createServer()
@@ -22,7 +22,7 @@ try {
     try { if ((await fetch(base,{signal:AbortSignal.timeout(8000)})).ok) break } catch {}
     await sleep(200)
   }
-  for(const path of ['/videos','/albums']){
+  for(const path of ['/videos','/albums','/map']){
     const response=await fetch(base+path,{redirect:'manual'})
     assert.equal(response.status,200)
     assert.equal(response.headers.get('location'),null)
@@ -64,7 +64,7 @@ try {
     await page.waitForFunction(()=>document.documentElement.dataset.readerReady==='true')
     await page.getByText('还没有公开的相册。').waitFor()
     const start=docs
-    for(const [label,title] of [['生活手记','生活手记'],['旅行手记','旅行手记'],['首页','山川湖海'],['视频','山外影记'],['相册','摄影相册']]){
+    for(const [label,title] of [['生活手记','生活手记'],['旅行手记','旅行手记'],['首页','山川湖海'],['视频','山外影记'],['相册','摄影相册'],['足迹','山外足迹'],['首页','山川湖海']]){
       if(width===390)await page.getByLabel('打开导航').tap()
       const target=page.locator('#navigation').getByText(label,{exact:true})
       await target.waitFor()

@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import { TrackCard, type Track } from './Music'
 import { listingSource } from './sections'
-import { Header, Icon } from './Browse'
+import { Header, Icon, travelOrigin } from './Browse'
 import { Footer } from './Journal'
 import { PhotoViewer, type Photo } from './ReadingTools'
 
@@ -48,6 +48,8 @@ export function AlbumView({entry,photos,root='/',track,restricted}:{entry:Card;p
   const [back,setBack]=useState(indexUrl(root))
   useEffect(()=>{
     const source=listingSource()
+    const travel=travelOrigin(root)
+    if(travel){setBack(travel);return}
     if(!source || root!=='/') return
     const prev=new URL(source)
     const page=prev.searchParams.get('page')
@@ -56,7 +58,7 @@ export function AlbumView({entry,photos,root='/',track,restricted}:{entry:Card;p
   },[root,entry.url])
   return <div id="top"><Header albums overlay root={root}/><main data-restricted={restricted||undefined}><article>
     <div className="albumHero landscape"><Scene src={entry.image}/>
-      <div className="frame"><a className="eyebrow" href={back}>← 全部相册</a>
+      <div className="frame"><a className="eyebrow" href={back}>← {back.includes('/map/')||/\?(places|trips)=/.test(back)?'返回足迹':'全部相册'}</a>
         <h1>{entry.title}</h1><Credit entry={entry}/>
       </div>
     </div>
@@ -83,7 +85,7 @@ export function AlbumView({entry,photos,root='/',track,restricted}:{entry:Card;p
         })}
       </div>)}
       {limit<photos.length && <button className="morePrints" onClick={()=>show(limit+12)}>继续看照片 · {limit} / {photos.length} ↓</button>}
-      <a className="allAlbums" href={back}>← 全部相册</a>
+      <a className="allAlbums" href={back}>← {back.includes('/map/')||/\?(places|trips)=/.test(back)?'返回足迹':'全部相册'}</a>
     </div>
   </article></main><Footer root={root}/></div>
 }

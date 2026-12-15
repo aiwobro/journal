@@ -28,6 +28,8 @@ import { AudioField as AudioField_65ce368bc8a712545857d170037e837e } from '../..
 import { VideoField as VideoField_6604636c569b2656df0f03fafafaced4 } from '../../../VideoField'
 import { CommentLink as CommentLink_ae32eb65c541fb430f2edbabbab5ac3e } from '../../../ReadingControls'
 import { LetterLink as LetterLink_ae32eb65c541fb430f2edbabbab5ac3e } from '../../../ReadingControls'
+import { PositionField as PositionField_ef2658a42da775b4f7ac2bec105348f6 } from '../../../TravelField'
+import { LinksField as LinksField_ef2658a42da775b4f7ac2bec105348f6 } from '../../../TravelField'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 
 /** @type import('payload').ImportMap */
@@ -62,5 +64,7 @@ export const importMap = {
   "./VideoField#VideoField": VideoField_6604636c569b2656df0f03fafafaced4,
   "./ReadingControls#CommentLink": CommentLink_ae32eb65c541fb430f2edbabbab5ac3e,
   "./ReadingControls#LetterLink": LetterLink_ae32eb65c541fb430f2edbabbab5ac3e,
+  "./TravelField#PositionField": PositionField_ef2658a42da775b4f7ac2bec105348f6,
+  "./TravelField#LinksField": LinksField_ef2658a42da775b4f7ac2bec105348f6,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1
 }
