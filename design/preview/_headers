@@ -1,12 +1,18 @@
 /*
   X-Robots-Tag: noindex, nofollow, noarchive
-  Cache-Control: no-store
+  Cache-Control: no-store, no-transform
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
 
+/
+  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+
 /v4/*
   Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+
+/v6-4/*
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 
 /v6-3/*
   Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'

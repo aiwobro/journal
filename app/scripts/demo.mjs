@@ -25,12 +25,24 @@ for (const [key,width,height] of [['forest',600,800],['boat',680,680]]) {
 const films=JSON.parse(execFileSync('/usr/bin/python3',['-IB','scripts/film_sketches.py'],{timeout:90000,encoding:'utf8'}))
 assert.equal(films.length,2)
 for(const f of films)assert(/^[a-zA-Z0-9+/=]+$/.test(f.video)&&/^[a-zA-Z0-9+/=]+$/.test(f.poster))
+// An explicitly fictional archipelago for the public preview. Never bundle
+// real geography, the server city catalogue or any user location records.
+const islands=[[604,632,400,350],[1160,1100,340,410],[1780,480,350,325],
+  [2450,920,420,325],[2980,500,220,310],[2950,1400,290,170],[1850,1340,200,260],
+  [1350,350,78,106],[880,1500,105,72],[2600,360,85,90],[428,1170,126,110]]
+const drawing=islands.map(([x,y,w,h],i)=>'M'+Array.from({length:144},(_,j)=>{
+  const a=j*Math.PI/72,r=.85+.13*Math.sin(3*a+i)+.09*Math.sin(8*a+i)+.04*Math.cos(19*a)+.022*Math.sin(41*a+i)
+  return Math.round(x+w*r*Math.cos(a))+','+Math.round(y+h*r*Math.sin(a))
+}).join(' ')+'Z').join('')
 const bundle = await build({
+  plugins:[{name:'fictional-islands',setup(b){
+    b.onLoad({filter:/[\\/]src[\\/]land\.json$/},()=>({contents:JSON.stringify(drawing),loader:'json'}))
+  }}],
   entryPoints:['tests/demo.jsx'],write:false,bundle:true,minify:true,charset:'utf8',jsx:'automatic',
   define:{'process.env.NODE_ENV':'"production"'},legalComments:'eof',metafile:true,
 })
 for(const name of Object.keys(bundle.metafile.inputs)){
-  assert(/^(node_modules\/(react|react-dom|scheduler|marked)\/|tests\/(demo\.jsx|sketches\.mjs|field-notes\.mjs|structured\.mjs)$|src\/(structure|markdown|commentRules)\.ts$|src\/app\/\(reader\)\/(Browse|Journal|sections|ReadingTools|Prose|Gate|Conversation|Likes|Guestbook|Albums|AudioPlayer|Music|Videos)\.tsx?$)/.test(name),name)
+  assert(/^(node_modules\/(react|react-dom|scheduler|marked)\/|tests\/(demo\.jsx|sketches\.mjs|field-notes\.mjs|structured\.mjs)$|src\/land\.json$|src\/(structure|markdown|commentRules|travelRules)\.ts$|src\/app\/\(reader\)\/(Browse|Journal|sections|ReadingTools|Prose|Gate|Conversation|Likes|Guestbook|Albums|AudioPlayer|Music|Videos|Travel|AtlasMap)\.tsx?$)/.test(name),name)
 }
 const js = bundle.outputFiles[0].text
 const font = (await readFile('public/fonts/shanwai.ttf')).toString('base64')
@@ -41,10 +53,11 @@ const html = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>山外手记 · V6.3 山外影记</title>
+<title>山外手记 · V6.4 山外足迹</title>
 <style>${css}
 ${await read('src/app/(reader)/audio.css')}
 ${await read('src/app/(reader)/video.css')}
+${await read('src/app/(reader)/travel.css')}
 #demo>div:first-child{min-height:100svh}
 #demo main[tabindex="-1"]:focus{outline:none}
 .previewLoading{display:grid;place-content:center;text-align:center;background:linear-gradient(140deg,var(--wash),var(--page));color:var(--sub)}
@@ -60,6 +73,7 @@ ${attribution}
 ${license.replaceAll('--','—')} -->
 </body></html>`
 assert(!/\/api\/|\/admin\b|\.runs\/|PAYLOAD_SECRET|@example\.test|localhost|127\.0\.0\.1|\/root\/|site\.sqlite|sourceMappingURL/i.test(html))
+assert(html.includes(drawing)&&!html.includes('1808926')&&!html.includes('cities.dat'))
 assert(Buffer.byteLength(html)<3000000)
-await writeFile('../v6.3.html',html,{flag:'wx'})
-console.log('v6.3.html',Buffer.byteLength(html),'bytes; assets:',Object.keys(photos).join(', '),'films:',films.map(f=>Buffer.from(f.video,'base64').length))
+await writeFile('../v6.4.html',html,{flag:'wx'})
+console.log('v6.4.html',Buffer.byteLength(html),'bytes; assets:',Object.keys(photos).join(', '),'films:',films.map(f=>Buffer.from(f.video,'base64').length))

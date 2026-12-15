@@ -5,7 +5,7 @@ import { notes } from './field-notes.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright-core')
 const browser = await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--disable-dev-shm-usage','--disable-audio-output']})
 const remote = process.env.PUBLIC_PREVIEW === '1'
-const url = remote ? 'https://preview.keqiao.wang/v6-3/' : pathToFileURL('../v6.3.html').href
+const url = remote ? 'https://preview.keqiao.wang/v6-4/' : pathToFileURL('../v6.4.html').href
 try {
   const errors=[]
   for(const width of [390,1366]) {
@@ -64,6 +64,22 @@ try {
     await page.locator('.trackPlay').click()
     await page.waitForFunction(()=>!document.querySelector('audio').paused)
     await page.getByRole('button',{name:'收起',exact:true}).click()
+    await follow('足迹','山外足迹')
+    await page.locator('.atlasSurface svg path').first().waitFor({state:'attached'})
+    await check()
+    await page.getByLabel('旅程',{exact:true}).selectOption('1')
+    await page.locator('path[stroke-dasharray]').waitFor({state:'attached'})
+    await page.locator('#chosenTrip').click()
+    await page.locator('.travelLinks a').first().click()
+    await page.getByRole('heading',{name:'雾湖初醒'}).waitFor()
+    await page.locator('.travelLinks').last().locator('a').first().click()
+    await page.locator('a.back').filter({hasText:'返回足迹'}).click()
+    await page.getByRole('heading',{name:'雾湖初醒'}).waitFor()
+    await page.getByText('← 返回山外足迹').click()
+    await page.waitForFunction(()=>document.querySelector('select[aria-label="旅程"]')?.value==='1')
+    assert(await audio.evaluate(a=>!a.paused&&a===document.querySelector('audio')))
+    assert.equal(documents,start)
+    console.log('PASS travel, detail, related article and music',width)
     await follow('相册','摄影相册')
     await page.locator('.portfolio').first().click()
     await page.locator('.albumHero').waitFor()

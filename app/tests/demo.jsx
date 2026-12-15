@@ -1,6 +1,7 @@
 // Entry for the isolated static build; no Payload, session data or server modules.
 import { createRoot } from 'react-dom/client'
 import { useLayoutEffect, useState } from 'react'
+import { Travel, TravelDetail } from '../src/app/(reader)/Travel'
 import { VideosPage, VideoDetail } from '../src/app/(reader)/Videos'
 import { AlbumIndex, AlbumView } from '../src/app/(reader)/Albums'
 import { Likes } from '../src/app/(reader)/Likes'
@@ -109,6 +110,28 @@ function Demo({search, restoreY}) {
     else window.scrollTo({top:0,behavior:'instant'})
   }, [search, restoreY])
   const [opened, setOpened] = useState(false)
+  if(['map','places','trips'].some(k=>query.has(k))){
+    const places=[
+      ['雾湖初醒','风屿','浅湾',604,632,'lake','木船划过湖面，水杉的影子碎成一片一片。'],
+      ['松径的午后','风屿','松丘',1160,1100,'forest','树荫将山路剪成一段段。我们把野餐布铺在最后一片光里。'],
+      ['云上有雪','风屿','云顶',1780,480,'italy','刚走出林线，风把雪沫带到了脸上。'],
+      ['晚风经过白崖','潮岛','远岸',2450,920,'coast','潮水退去，石滩上多出一条通往灯塔的小路。'],
+      ['暮色里的小港','潮岛','星港',2980,500,'boat','等到天际只剩最后一线橘色，归帆才从远处出现。'],
+      ['日落以南','潮岛','南汀',2950,1400,'sun','写在旅程的最后一晚，愿下一次相见，仍有星空。'],
+    ].map(([title,country,city,x,y,key,summary],i)=>({id:i+1,title,country,city,point:{lon:x/10-180,lat:90-y/10},precision:'city',image:photos[key],summary}))
+    const trips=[
+      {id:1,title:'从雾湖到雪线',summary:'沿着群岛向东，一路经过水面的薄雾、松针的香气和山巅未融的雪。',stops:[[1,'2026-04-03','2026-04-04'],[2,'2026-04-06'],[3,'2026-04-09']]},
+      {id:2,title:'向南，去看海',summary:'从旧日的湖畔出发，走到有海鸟盘旋的白色山崖。',stops:[[1,'2025-10-01'],[4,'2025-10-03'],[5,'2025-10-06'],[6,'2025-10-08']]}
+    ].map(t=>({...t,stops:t.stops.map(([place,arrival,departure=''])=>({place,arrival,departure}))}))
+    const place=places.find(p=>String(p.id)===query.get('places'))
+    const trip=trips.find(t=>String(t.id)===query.get('trips'))
+    const work=place||trip
+    if(!work)return <Travel atlas={{places,trips}} root={root}/>
+    const visits=place?trips.flatMap(t=>t.stops.filter(s=>s.place===place.id).map(s=>({...s,id:t.id,title:t.title}))):[]
+    const works=[{...entries[0],kind:'posts'},{...albums[0].entry,kind:'albums'},{...films[0],kind:'videos'}]
+    return <TravelDetail root={root} item={{...work,kind:place?'places':'trips',stops:trip?.stops||[],visits,works,
+      places:place?[place]:trip.stops.map(s=>places[s.place-1])}}/>
+  }
   if(query.has('videos'))return <VideosPage entries={films} root={root}/>
   const film=films[Number(query.get('film'))-1]
   if(film)return <VideoDetail film={film} root={root}/>
@@ -150,7 +173,7 @@ function render(restoreY) {
   search = location.search
   app.render(<MusicRoom demoSource={sketch}>
     <Demo key={search} search={search} restoreY={restoreY}/>
-    <div className="previewCredit">V6.3 设计预览 · 原创短片与合成音乐 · 人物、文字和相册信息均为虚构 · 摄影来自 Unsplash</div>
+    <div className="previewCredit">V6.4 设计预览 · 虚构群岛与旅程，非真实地图 · 原创短片与合成音乐 · 人物、文字和相册信息均为虚构 · 摄影来自 Unsplash</div>
   </MusicRoom>)
 }
 render()
