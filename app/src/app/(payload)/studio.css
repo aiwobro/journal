@@ -1,0 +1,69 @@
+.reading-controls{display:grid;gap:10px;margin:0 0 16px;overflow-wrap:anywhere}
+.soundtrackEdit{border:0;margin:16px 0;min-width:0;padding:0}
+.soundtrackEdit button{border:1px solid var(--theme-elevation-200);border-radius:8px;color:inherit;background:var(--theme-bg);padding:8px;min-height:44px;cursor:pointer}
+.albumEdit{border:0;padding:0;margin:16px 0;min-width:0}
+.albumEdit section{display:grid;grid-template-columns:minmax(65px,28%) minmax(0,1fr);gap:12px;border-top:1px solid var(--theme-elevation-150);padding:18px 0;margin-top:12px}
+.albumEdit img{display:block;width:100%;height:125px;object-fit:contain;background:var(--theme-elevation-50);margin-bottom:6px}
+.albumEdit input,.albumEdit button{font:inherit;color:inherit;border:1px solid var(--theme-elevation-200);padding:8px;border-radius:6px;min-height:44px;background:var(--theme-bg)}
+.albumEdit input{display:block;width:100%;min-width:0;font-size:16px;margin-bottom:6px}
+.albumEdit button{cursor:pointer}.albumEdit button:disabled{opacity:.55}
+.albumActions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;grid-column:1/-1}
+.albumLibrary{display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:8px;margin:14px 0}
+@media(max-width:500px){.albumEdit section{grid-template-columns:minmax(0,1fr)}}
+.reading-controls:empty{display:none}
+.reading-controls input{display:block;width:100%;min-height:44px;font-size:16px;padding:8px;margin-top:6px}
+.reading-controls p{margin:0;color:var(--theme-elevation-650)}
+.reading-controls button,.reading-controls a{color:var(--theme-text);border:1px solid var(--theme-elevation-250);padding:10px;min-height:44px;background:none;text-align:center;font:inherit;border-radius:6px;cursor:pointer}
+.reading-controls button:disabled{opacity:.5}
+.writing-notice, .photo-batch, .format-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px;
+  margin: 0 0 12px; font: 14px/1.5 system-ui,sans-serif;
+}
+.writing-notice {
+  padding: 12px 14px; background: var(--theme-elevation-50);
+  border-inline-start: 3px solid #bd8031; border-radius: 4px;
+}
+.writing-notice button, .photo-batch button, .format-bar button, button.withdraw {
+  padding: 8px 12px; min-height: 42px; font: inherit; color: var(--theme-text);
+  border: 1px solid var(--theme-elevation-200); border-radius: 6px;
+  background: var(--theme-bg); cursor: pointer;
+}
+.writing-notice button:disabled, .photo-batch button:disabled, button.withdraw:disabled { opacity: .6; cursor: default; }
+.cell-actions { display:flex; gap:6px; flex-wrap:wrap; }
+.cell-actions button { padding:8px; }
+.markdown-import { width:100%; display:grid; gap:8px; justify-items:start; }
+.markdown-import label, .markdown-import textarea { display:block; width:100%; min-width:0 }
+.markdown-import textarea { margin-top:8px; background:var(--theme-bg); color:var(--theme-text); padding:10px; border:1px solid var(--theme-elevation-250); font:16px/1.5 monospace; }
+[contenteditable=true] [class*="tableScrollableWrapper"] { max-width:100%; overflow-x:auto }
+[contenteditable=true] td, [contenteditable=true] th { min-width:90px; overflow-wrap:anywhere }
+.LexicalEditorTheme__block { min-width:0; overflow-wrap:anywhere }
+.format-bar span, .photo-batch span { font-size: 13px; color: var(--theme-elevation-650); }
+.writing-notice a { text-decoration: underline; padding-block: 8px; }
+/* The default mobile toolbar puts every timestamp into one scrolling row. */
+@media (max-width: 720px) {
+  /* Lexical's default 450px preview can expand the mobile layout viewport. */
+  [contenteditable=true] .LexicalEditorTheme__upload {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+  }
+  [contenteditable=true] .LexicalEditorTheme__upload img {
+    width: 100%;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
+    max-width: 100%;
+    max-height: none;
+  }
+  .app-header__content, .app-header__wrapper, .app-header__step-nav-wrapper { min-width: 0; }
+  .app-header__step-nav-wrapper { overflow-x: auto; }
+  .app-header .step-nav span { max-width: min(160px, 30vw); }
+  .doc-controls.gutter { top: 0; }
+  .doc-controls .doc-controls__content { padding: 8px 16px; height: auto; }
+  .doc-controls .doc-controls__meta { flex-wrap: wrap; gap: 0 14px; }
+  .doc-controls .doc-controls__meta::after { display: none; }
+  .doc-controls .doc-controls__list-item { font-size: 12px; }
+  .doc-controls .doc-controls__controls button { min-height: 40px; }
+  .field-type input[type="text"], .field-type input[type="email"],
+  .field-type input[type="password"], [contenteditable=true] { font-size: 16px; }
+}

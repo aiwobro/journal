@@ -1,0 +1,15 @@
+.filmDetail{padding:calc(var(--bar) + 28px) 0 8vh;min-height:95svh}
+.filmDetail .column{margin:38px auto}
+.filmDetail h1{font:600 clamp(28px,4vw,42px)/1.4 var(--serif);margin:14px 0}
+.filmLink,.filmCredit{color:var(--accent);font-size:15px}
+.filmDetail p{white-space:pre-wrap;line-height:2}
+section.filmPlayer{margin:24px auto;width:100%;max-width:100%;text-align:center}
+.filmScreen{position:relative;margin:auto;width:100%;background:#101818;border-radius:16px;overflow:hidden;isolation:isolate}
+.filmScreen video,.filmScreen button,.filmPlayer .filmScreen button img{display:block;position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain;margin:0;padding:0}
+.filmScreen button{background:#101818;color:white;cursor:pointer}
+.filmScreen button:focus-visible{outline:3px solid var(--sun);outline-offset:-5px}
+.filmScreen button span,.filmScreen small{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:12px 21px;border:1px solid #ffffff90;border-radius:40px;display:flex;gap:12px;align-items:center;background:#071818a8;color:white;font:16px/1.5 sans-serif;white-space:nowrap;pointer-events:none}
+.filmScreen button svg{width:24px;height:24px}
+.filmPlayer .filmCaption{margin:12px 0}
+body:has(.filmScreen:is([data-play=playing],[data-play=loading])) .musicDock{visibility:hidden}
+@media(max-width:620px){.filmDetail{padding-top:calc(var(--bar) + 16px)}.filmScreen{border-radius:10px}}

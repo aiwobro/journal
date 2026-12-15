@@ -1,0 +1,182 @@
+// Entry for the isolated static build; no Payload, session data or server modules.
+import { createRoot } from 'react-dom/client'
+import { useLayoutEffect, useState } from 'react'
+import { VideosPage, VideoDetail } from '../src/app/(reader)/Videos'
+import { AlbumIndex, AlbumView } from '../src/app/(reader)/Albums'
+import { Likes } from '../src/app/(reader)/Likes'
+import { Guestbook } from '../src/app/(reader)/Guestbook'
+import { Conversation } from '../src/app/(reader)/Conversation'
+import { PasswordGate } from '../src/app/(reader)/Gate'
+import { Journal, Reading } from '../src/app/(reader)/Journal'
+import { MusicPage, MusicRoom, TrackCard } from '../src/app/(reader)/Music'
+import { sketch, durations } from './sketches.mjs'
+import { rememberListing, sections } from '../src/app/(reader)/sections'
+import { notes } from './field-notes.mjs'
+import { extras, gallery, intro, markdown, title } from './structured.mjs'
+import { importMarkdown } from '../src/markdown'
+import { minutes, Prose } from '../src/app/(reader)/Prose'
+
+const root = location.href.split(/[?#]/)[0]
+const photos = Object.fromEntries(Object.entries(window.demoPhotos).map(([key,data]) => {
+  const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0))
+  return [key, URL.createObjectURL(new Blob([bytes], {type:'image/webp'}))]
+}))
+const entries = notes.map(({title,category,cover},i) => ({
+  title, category, url: root+'?post='+(i+1), image: photos[cover],
+  date: '2026-06-'+String(24-3*i).padStart(2,'0'),
+}))
+
+entries[0].title=title
+const line=(text,type='paragraph',format=0)=>({type,children:[{type:'text',text,format}]})
+function story(index) {
+  if (index===0) {
+    const {nodes}=importMarkdown(markdown,()=> 'demo')
+    nodes.splice(1,0,...gallery.map(([key,caption,place])=>({type:'upload',key,caption,place})))
+    return [line(intro),...nodes,...extras.map(fields=>({type:'block',fields}))]
+  }
+  return notes[index].blocks.map(value=>{
+    if (typeof value === 'string') return line(value)
+    if (value.heading) return {...line(value.heading,'heading'),tag:'h2'}
+    if (value.quote) return line(value.quote,'quote')
+    if (value.code) return line(value.code,'paragraph',16)
+    if (value.list) return {type:'list',listType:'number',children:value.list.map(item=>line(item,'listitem'))}
+    return {type:'upload',key:value.photo,caption:value.caption}
+  })
+}
+
+const letters = {more:false, items:[
+  {id:2,nickname:'松间客',kind:'visitor',date:'2026-06-26',message:'水边那条小路，清晨走起来一定很安静。你在那里等了多久？',
+    more:false,replies:[{id:3,nickname:'林舟',kind:'author',date:'2026-06-26',message:'在岸边坐了差不多半小时，直到第一班船开过来。'}]},
+  {id:1,nickname:'六月的风',kind:'visitor',date:'2026-06-25',message:'最喜欢北岸的那张照片，像是能听见风声。',more:false,replies:[]},
+]}
+
+const guestLetters = {more:false,items:[
+  {id:4,nickname:'青苔',kind:'visitor',date:'2026-06-28',message:'从一篇山行手记走到这里。今天小城下了一场雨，窗外的香樟树又绿了一层。',
+    more:false,replies:[{id:5,nickname:'林舟',kind:'author',date:'2026-06-28',message:'谢谢你捎来的雨声。山里也刚放晴，正适合去走走。'}]},
+  {id:2,nickname:'北岸',kind:'visitor',date:'2026-06-25',message:'很喜欢这里的照片。下次出门，我也要试试在同一个地方多停一会儿。',
+    more:false,replies:[{id:3,nickname:'小溪',kind:'admin',date:'2026-06-26',message:'慢下来会看见不一样的风景。欢迎常来坐坐。'}]},
+  {id:1,nickname:'木格窗',kind:'visitor',date:'2026-06-22',message:'路过，留一个傍晚的问候。',more:false,replies:[]},
+]}
+
+const captions={
+  lake:['晨雾慢慢退到对岸。','湖畔','05:35'],forestPrint:['光从树梢落下来。','北岸小径','06:20'],
+  boatPrint:['风停了一会儿。','渡口','07:10'],italy:['山的另一边还是山。','山口','09:15'],
+  forest:['午后，走进一片深绿。','林间','14:30'],sun:['最后一缕日光。','西坡','18:45'],
+  tent:['在山脚下度过一晚。','营地','19:20'],coast:['浪花退去，露出一小片沙滩。','海湾','16:10'],
+  kyoto:['从小巷一直走到屋檐下。','旧街','10:00'],boat:['想把这片水色带回去。','栈桥','08:20'],
+}
+const albums=[
+  ['雾散之前，沿湖走走','从湖边的木屋出发，穿过一小片树林。到渡口时，山的轮廓已经清晰了。','lake forestPrint boatPrint italy forest boat'],
+  ['山谷里的黄昏','走到日落，才想起来支帐篷。','sun tent forestPrint'],
+  ['在海与山之间','沿着水的方向走，找一条回山里的路。','coast boat italy'],
+  ['穿过旧街','避开热闹的大路，听檐下的风铃。','kyoto forest lake'],
+].map(([title,summary,keys],i)=>{
+  const date=['2026-06-30','2026-06-18','2026-05-12','2026-04-08'][i]
+  const items=keys.split(' ').map(key=>{
+    const [caption,place,time]=captions[key], [width,height]=window.dimensions[key]
+    return {src:photos[key],thumb:photos[key],alt:caption,caption,place,taken:date+' '+time,width,height}
+  })
+  return {photos:items,entry:{title,summary,author:i===2?'小溪':'林舟',date,count:items.length,
+    url:root+'?album='+(i+1),image:items[0].src}}
+})
+
+const localBlob=(data,type)=>URL.createObjectURL(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type}))
+const films=window.filmSketches.map(({width,height,seconds,poster,video},i)=>{
+  const cover=localBlob(poster,'image/webp')
+  return {id:i+1,width,height,seconds,cover,thumb:cover,src:localBlob(video,'video/mp4'),url:root+'?film='+(i+1),
+    title:i?'蓝调时刻，归帆':'朝雾散去，一叶小舟',artist:'山外 · 原创短片',place:i?'西湾':'湖畔',taken:i?'日暮':'清晨',
+    summary:i?'山色一点点暗下来，远处的帆还亮着。竖屏无声短片。':'听见第一声鸟鸣的时候，小船已经驶过了半座山。横屏配乐短片。'}
+})
+
+const music=[
+  ['湖面微光','lake','天色慢慢亮起来，第一只船离开岸边。'],
+  ['松间晚风','forest','走到林子的尽头，把一小段暮色带回家。'],
+].map(([title,cover,summary],i)=>({title,cover:photos[cover],summary,artist:'山外 · 原创合成小曲',
+  src:String(i),seconds:durations[i],url:root+'?track='+(i+1)}))
+
+function Demo({search, restoreY}) {
+  const query = new URLSearchParams(search)
+  const section = sections.find(key => key === query.get('category'))
+  useLayoutEffect(() => {
+    const main = document.querySelector('#demo main')
+    if (main) {
+      main.tabIndex = -1
+      main.focus({preventScroll:true})
+    }
+    const target = document.getElementById(location.hash.slice(1))
+    if (restoreY != null) window.scrollTo({top:restoreY,behavior:'instant'})
+    else if (target) target.scrollIntoView({behavior:'instant'})
+    else window.scrollTo({top:0,behavior:'instant'})
+  }, [search, restoreY])
+  const [opened, setOpened] = useState(false)
+  if(query.has('videos'))return <VideosPage entries={films} root={root}/>
+  const film=films[Number(query.get('film'))-1]
+  if(film)return <VideoDetail film={film} root={root}/>
+  if(query.has('music'))return <MusicPage entries={music} root={root}/>
+  const song=music[Number(query.get('track'))-1]
+  if(song)return <MusicPage entries={[song]} root={root} detail/>
+  if (query.has('albums')) return <AlbumIndex entries={albums.map(a=>a.entry)} root={root} page={1} pages={1}/>
+  const album=albums[Number(query.get('album'))-1]
+  if (album) return <AlbumView {...album} track={music[albums.indexOf(album)%2]} root={root}/>
+  if (query.has('guestbook')) return <Guestbook demoRoot={root} initial={guestLetters}/>
+  if (query.has('gate')) {
+    if (!opened) return <PasswordGate id="example" demo={{root:root+'?home=1',open:()=>setOpened(true)}}/>
+    return <Reading post={{title:'半山夜宿 · 雾起之前',category:'travel',image:photos.lake,
+      url:root+'?gate=1',date:'2026-06-24'}} root={root} author="林舟" duration={1}>
+      <Prose nodes={[line('木窗外只听见山溪的声音。'),line('借宿的木屋藏在山坳里。天还没亮，我提着鞋走到岸边，薄雾正从水面慢慢升起来。'),
+        {type:'upload',key:'forest',caption:'回程的山径。'},line('这是虚构的阅读示例，离线文件不提供真实访问保护。')]}
+        resolve={n=>({src:photos[n.key],alt:n.caption,caption:n.caption})}/>
+    </Reading>
+  }
+  const index = Number(query.get('post')) - 1
+  if (entries[index]) {
+    const nodes=story(index)
+    if(index===0)nodes.splice(1,0,{type:'block',fields:{blockType:'film',video:1}})
+    return <Reading post={entries[index]} soundtrack={index<2?<TrackCard track={music[index]}/>:undefined} author="林舟" root={root} duration={minutes(nodes)}
+      likes={<Likes demo={index===0 ? 26 : 8}/>}
+      comments={<Conversation demo initial={index === 0 ? letters : {more:false,items:[]}}/>}>
+      <Prose films={films} nodes={nodes} resolve={n=>({src:photos[n.key],alt:n.caption,caption:n.caption,place:n.place})}/>
+    </Reading>
+  }
+  return <Journal entries={entries.filter(item => !section || section === item.category)}
+    section={section} page={1} pages={1} root={root}/>
+}
+
+// This file is a single self-contained document. Keep the photo blobs and
+// JS runtime alive across internal views, but reset each view's demo inputs.
+const app = createRoot(document.getElementById('demo'))
+let search = location.search
+function render(restoreY) {
+  search = location.search
+  app.render(<MusicRoom demoSource={sketch}>
+    <Demo key={search} search={search} restoreY={restoreY}/>
+    <div className="previewCredit">V6.3 设计预览 · 原创短片与合成音乐 · 人物、文字和相册信息均为虚构 · 摄影来自 Unsplash</div>
+  </MusicRoom>)
+}
+render()
+document.addEventListener('click', event => {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  const link = event.target.closest?.('a[href]')
+  if (!link || link.target || link.hasAttribute('download') || link.href.split(/[?#]/)[0] !== root) return
+  // Native fragment links (TOC, back to top) don't need a new view.
+  if (link.search === search && link.hash) return
+  if (link.search === search) {
+    event.preventDefault()
+    if (location.hash) history.replaceState(null,'',link.href)
+    window.scrollTo({top:0,behavior:'instant'})
+    return
+  }
+  try {
+    rememberListing(link)
+    history.replaceState({y:scrollY},'',location.href)
+    history.pushState(null,'',link.href)
+  } catch {
+    // Some local file viewers disallow history changes. Keep normal links usable.
+    return
+  }
+  event.preventDefault()
+  render()
+})
+window.addEventListener('popstate', event => {
+  if (location.search !== search) render(event.state?.y)
+})

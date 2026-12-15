@@ -1,0 +1,32 @@
+# Local tools, build products and private site data
+.tools/
+node_modules/
+.next/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.db*
+*.sqlite*
+/app/data/
+/app/.runs/
+/app/.payload/
+# Generated previews and local review copies (preserve on disk)
+/preview-dist*/
+/previews/
+/index.html
+/v[0-9]*.html
+/samples/proof.jpg
+
+# Generated files, local logs and private keys
+/app/next-env.d.ts
+/app/out/
+*.log
+__pycache__/
+*.py[cod]
+*.pem
+*.key
+*.p12
+*.pfx
+.npmrc
+.wrangler/

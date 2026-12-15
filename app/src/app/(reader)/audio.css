@@ -1,0 +1,56 @@
+.travelProgress{position:fixed;inset:0 0 auto;height:3px;background:linear-gradient(90deg,var(--sun) 0 28%,var(--tint) 28% 100%);z-index:12;pointer-events:none}
+.musicShelf{padding:calc(var(--bar) + 7vh) 0 10vh;min-height:100svh}
+.musicIntro{position:relative;isolation:isolate;overflow:hidden;padding:clamp(22px,5vw,42px);border-radius:24px;background:linear-gradient(125deg,var(--wash),var(--tint));margin:0 0 30px}
+.musicIntro:after{content:"";position:absolute;right:-65px;bottom:-98px;width:256px;height:256px;border-radius:50%;z-index:-1;opacity:.18;background:repeating-radial-gradient(circle,transparent 0 6px,var(--accent) 6px 7px)}
+.musicIntro h1{font:600 clamp(32px,5vw,48px)/1.35 var(--serif);margin:22px 0 10px;letter-spacing:.06em}
+.musicIntro p,.trackNote{white-space:pre-wrap;color:var(--sub);font:16px/1.9 var(--serif)}
+.trackNote{padding:8px 16px 20px;font-size:14px}
+.trackCard{display:flex;align-items:center;gap:18px;padding:16px;margin:12px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:20px}
+.trackInfo{min-width:0;flex:auto}
+.trackInfo a,.trackInfo strong{font:600 19px/1.45 var(--serif)}
+.trackInfo small{display:block;color:var(--sub);margin-top:5px;font-size:13px}
+.trackCard img,.record{width:clamp(54px,12vw,84px);height:auto;aspect-ratio:1;object-fit:cover;flex:none;border-radius:14px}
+.record{border-radius:50%;display:grid;place-items:center;background:repeating-radial-gradient(#213c3b 0 4px,#365552 4px 5px)}
+.record i{width:32%;aspect-ratio:1;background:var(--sun);border-radius:50%;border:5px solid #f4c991}
+.selectedTrack{border-color:var(--accent)}
+.trackStart,.musicDock button{min-height:44px;min-width:44px;color:var(--accent)}
+.trackStart{display:grid;place-items:center;border-radius:50%;background:var(--tint)}
+.soundtrack{margin:32px auto}
+.musicBack{display:inline-block;margin-top:24px;color:var(--accent)}
+.musicDock,.musicNotice{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));right:16px;width:min(420px,calc(100% - 32px));border-radius:20px;z-index:6;background:var(--paper);box-shadow:0 8px 44px #0c303630}
+.musicNotice{padding:20px}
+.musicDock .audioPlayer{padding:8px 12px;max-height:60svh;overflow:auto}
+.musicDock .trackRow:first-of-type{padding-right:90px;gap:8px}
+.musicDock .trackRow img{width:40px;height:40px;border-radius:9px}
+.musicDock .trackName strong,.musicDock .trackName span{font:600 15px/1.5 var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.musicDock .trackName span{font:12px/1.5 sans-serif}
+.musicDock:not(.large) :is(.trackTime,.trackRow:last-child){display:none}
+.dockActions{position:absolute;top:10px;right:6px;font-size:14px}
+.dockActions button:last-child{font-size:22px;line-height:1;vertical-align:middle}
+body:has(.musicDock){padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+body:has(.musicDock.large){padding-bottom:calc(210px + env(safe-area-inset-bottom))}
+body:has(.musicDock) .toTop{bottom:235px}
+body:has(.viewer[open],.bar .expanded,textarea:focus,input:not([type=range]):focus) .musicDock{visibility:hidden}
+@media(max-width:420px){.trackCard{gap:10px;padding:12px}.trackInfo a{font-size:16px}.musicDock .trackRow img{display:none}}
+@media(min-width:801px) and (max-width:1050px){.bar nav{gap:16px}.bar .indexLink{display:none}}
+.audioPlayer{background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:20px 22px 8px;min-width:0;overflow-wrap:anywhere}
+.audioPlayer .trackRow,.audioPlayer .trackTime{display:flex;align-items:center;gap:14px}
+.audioPlayer .trackName,.audioPlayer [role=status]{flex:1;min-width:0}
+.audioPlayer strong{display:block;font:600 20px/1.45 var(--serif)}
+.audioPlayer img{object-fit:cover;flex:none;border-radius:12px}
+.audioPlayer button{min-width:44px;min-height:44px;flex:none;color:var(--accent);font-size:14px}
+.audioPlayer .trackPlay{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--accent);color:var(--page)}
+.audioPlayer span{font-size:13px;color:var(--sub)}
+.audioPlayer .trackTime{margin-top:10px;font-variant-numeric:tabular-nums}
+.audioPlayer input{accent-color:var(--accent);margin:0;height:44px;width:80px;min-width:0;cursor:pointer}
+.audioPlayer input:disabled{cursor:default}
+.audioPlayer input:focus-visible{outline:3px solid #ec9846;outline-offset:2px}
+.audioPlayer .trackTime input{flex:1}
+@media(max-width:480px){
+  .audioPlayer{padding:16px 14px 4px}
+  .audioPlayer .trackRow,.audioPlayer .trackTime{gap:8px}
+  .audioPlayer img{height:48px;width:48px}
+  .audioPlayer strong{font-size:18px}
+  .audioPlayer .trackPlay{height:44px;width:44px}
+  .audioPlayer input{width:60px}
+}

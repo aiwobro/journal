@@ -1,0 +1,414 @@
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { mkdirSync } from 'node:fs'
+import { sqliteAdapter } from '@payloadcms/db-sqlite'
+import { zh } from '@payloadcms/translations/languages/zh'
+import {
+  createServerFeature, lexicalEditor, ParagraphFeature, HeadingFeature, BoldFeature, ItalicFeature, InlineCodeFeature,
+  BlocksFeature, ChecklistFeature, EXPERIMENTAL_TableFeature, HorizontalRuleFeature, IndentFeature, LinkFeature,
+  OrderedListFeature, UnorderedListFeature, BlockquoteFeature, FixedToolbarFeature, UploadFeature,
+} from '@payloadcms/richtext-lexical'
+import { APIError, buildConfig, type CollectionBeforeChangeHook, type CollectionConfig, type Field, type PayloadRequest } from 'payload'
+import sharp from 'sharp'
+import { clip } from './videoLibrary'
+import { sound } from './soundLibrary'
+import { albumPhotos } from './albumRules'
+import { comments } from './comments'
+import { letters } from './letters'
+import { newDigest, validDigest, validPassword } from './readingAccess'
+import { filmIDs, formatError, languages } from './structure'
+import { checkRevision, conflictMessage } from './writing'
+import { adminOnly, inlineImageIDs, own, relationshipID, setOwner, signedIn } from './access'
+
+const src = path.dirname(fileURLToPath(import.meta.url))
+const secret = process.env.PAYLOAD_SECRET
+if (!secret || secret.length < 32) throw new Error('需要独立的 PAYLOAD_SECRET（至少 32 字符）')
+export const dataDir = path.resolve(process.env.SITE_DATA_DIR || 'data')
+mkdirSync(dataDir, { recursive: true, mode: 0o700 })
+sharp.concurrency(1)
+sharp.cache({ memory: 12, files: 0, items: 16 })
+
+const users: CollectionConfig = {
+  slug: 'users',
+  labels: { singular: '成员', plural: '成员' },
+  admin: { useAsTitle: 'name', hideAPIURL: true, defaultColumns: ['name', 'role', 'email'] },
+  auth: { maxLoginAttempts: 5, lockTime: 600000, tokenExpiration: 28800 },
+  access: {
+    admin: ({ req }) => Boolean(req.user),
+    read: own('id'), create: adminOnly, update: adminOnly, delete: () => false,
+  },
+  hooks: {
+    beforeChange: [({ operation, req, context, data }) => {
+      // The built-in first-user endpoint can otherwise skip collection access.
+      if (operation === 'create' && req.user?.role !== 'admin' &&
+          !(req.payloadAPI === 'local' && context.provision === true)) {
+        throw new APIError('仅站主可以添加成员', 403)
+      }
+      return data
+    }],
+  },
+  fields: [
+    { name: 'name', label: '显示名称', type: 'text', required: true, maxLength: 40 },
+    { name: 'role', label: '角色', type: 'select', defaultValue: 'author', required: true,
+      options: [{ label: '作者', value: 'author' }, { label: '管理员', value: 'admin' }] },
+  ],
+}
+
+const owner: Field = {
+  name: 'owner', label: '作者', type: 'relationship', relationTo: 'users',
+  index: true, admin: { readOnly: true, position: 'sidebar' },
+}
+
+const checkWriter: CollectionBeforeChangeHook = ({ req, data }) => {
+  const writer = req.headers.get('X-Writer')
+  if (writer && writer !== String(req.user?.id)) throw new APIError('账号已切换，请重新登录。', 403)
+  return data
+}
+
+const media: CollectionConfig = {
+  slug: 'media',
+  labels: { singular: '图片', plural: '图片库' },
+  admin: { hideAPIURL: true },
+  access: { read: own(), create: signedIn, update: () => false, delete: () => false },
+  disableDuplicate: true,
+  hooks: {
+    beforeOperation: [async ({ operation, req, args }) => {
+      if (operation !== 'create' || !req.user) return
+      args.overwriteExistingFiles = false
+      const file = req.file
+      if (!file?.data?.length || file.data.length > 12 * 1024 ** 2) throw new APIError('请选择不超过 12 MiB 的照片。', 400)
+      const info = await sharp(file.data, { limitInputPixels: 50000000 }).metadata().catch(() => null)
+      if (!info || !['jpeg', 'png', 'webp'].includes(info.format) || (info.pages ?? 1) > 1 ||
+          info.width * info.height > 50000000) throw new APIError('仅支持 5000 万像素以内的静态照片。', 400)
+    }],
+    beforeChange: [checkWriter, setOwner],
+  },
+  upload: {
+    constructorOptions: { limitInputPixels: 50000000 }, withMetadata: false,
+    staticDir: path.join(dataDir, 'media'),
+    mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+    formatOptions: { format: 'webp', options: { quality: 84 } },
+    resizeOptions: { width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true },
+    crop: false, focalPoint: false, pasteURL: false,
+  },
+  fields: [owner, { name: 'alt', label: '图片说明', type: 'text', maxLength: 160 }],
+}
+
+const PhotoBatch = createServerFeature({
+  key: 'photoBatch',
+  dependencies: ['upload'],
+  feature: { ClientFeature: './PhotoBatch#PhotoBatchClient' },
+})
+
+const editionFields = (initial: 'private' | 'public'): Field[] => [
+    { name: 'syncStatus', type: 'ui', admin: { components: { Field: './WritingStatus#WritingStatus' } } },
+    { name: 'title', label: '标题', type: 'text', required: true, maxLength: 160 },
+    { name: 'visibility', label: '可见范围', type: 'select', required: true, defaultValue: initial,
+      admin: { position: 'sidebar', description: '发布后生效。重新发布会使旧分享链接和访客授权失效。' },
+      options: [{ label: '公开', value: 'public' }, { label: '仅链接可见', value: 'link' },
+        { label: '密码阅读', value: 'password' }, { label: '私密 · 仅作者和管理员', value: 'private' }] },
+    { name: 'readingDigest', type: 'text', hidden: true,
+      access: { read: () => false, create: () => false, update: () => false } },
+    { name: 'readingControls', type: 'ui',
+      admin: { position: 'sidebar', components: { Field: './ReadingControls#ReadingControls' } } },
+]
+
+async function checkImages(req: PayloadRequest, author: number, images: Set<number>) {
+  if (images.size) {
+    const found = await req.payload.count({
+      collection: 'media', req, overrideAccess: false,
+      where: { and: [{ id: { in: [...images] } }, { owner: { equals: author } }] },
+    })
+    if (found.totalDocs !== images.size) throw new APIError('只能使用该作者的图片', 403)
+  }
+}
+
+const editionHooks: NonNullable<CollectionConfig['hooks']> = {
+    beforeOperation: [({ operation, args, req }) => {
+      // Capture the submitted revision before defaults or partial updates are merged.
+      if (operation === 'update') req.context.postBase = args.data?.updatedAt
+      if (operation === 'restoreVersion') {
+        if (!args.draft) throw new APIError('历史版本只能恢复为草稿，请确认权限后重新发布。', 400)
+        req.context.restoringPost = true
+      }
+    }],
+    beforeChange: [checkWriter, setOwner, async ({ req, data, originalDoc, operation, collection }) => {
+      const post = collection.slug === 'posts'
+      const copyFrom = post && req.headers.get('X-Copy-Post')
+      if (operation === 'create' && copyFrom) {
+        const source = relationshipID(copyFrom)
+        const owned = source && await req.payload.find({
+          collection: 'posts', draft: true, req, overrideAccess: false, depth: 0, limit: 1, select: { owner: true },
+          where: { and: [{ id: { equals: source } }, { owner: { equals: data.owner } }] },
+        })
+        if (!owned || !owned.totalDocs || data._status !== 'draft') {
+          throw new APIError('只能另存本人手记为草稿。', 403)
+        }
+      }
+      if (operation === 'update' && !req.context.restoringPost) {
+        const status = checkRevision(req.context.postBase, originalDoc?.updatedAt)
+        if (status !== 200) {
+          const message = status === 409 ? conflictMessage : '缺少编辑版本，请保留修改并重新打开编辑页。'
+          throw new APIError(message, status, { errors: [{ path: 'updatedAt', message }] })
+        }
+      }
+      // Ignore client-supplied verifiers, including on duplication and historical restore.
+      const previous = operation === 'update' ? originalDoc : undefined
+      const visibility = req.context.restoringPost ? previous?.visibility :
+        copyFrom && operation === 'create' ? 'private' :
+        data.visibility === undefined ? previous?.visibility : data.visibility
+      if (!['public', 'link', 'password', 'private'].includes(visibility)) {
+        throw new APIError('请明确选择可见范围。', 400)
+      }
+      data.visibility = visibility
+      if (post && req.context.restoringPost) data.commentsEnabled = previous?.commentsEnabled === true
+      if (post && req.context.restoringPost) data.likesEnabled = previous?.likesEnabled === true
+      if (operation === 'create' && copyFrom) {
+        data.commentsEnabled = false
+        data.likesEnabled = false
+      }
+      const password = data.newReadingPassword
+      delete data.newReadingPassword
+      data.readingDigest = visibility === 'password' && previous?.visibility === 'password'
+        ? previous.readingDigest : null
+      if (password !== undefined) {
+        if (visibility !== 'password' || req.context.restoringPost || !validPassword(password)) {
+          throw new APIError('请为受保护内容设置 10–128 位阅读密码。', 400)
+        }
+        data.readingDigest = await newDigest(password)
+        if (!data.readingDigest) throw new APIError('密码处理繁忙，请稍后再试。', 429)
+      }
+      if (visibility === 'password' && data._status === 'published' && !validDigest(data.readingDigest)) {
+        throw new APIError('请先设置阅读密码，再发布。', 400)
+      }
+      return data
+    }],
+}
+
+const soundtrack: Field = {
+  name:'soundtrack', label:'配乐', type:'number', admin:{ components:{ Field:'./AudioField#SoundtrackField' } },
+}
+const checkSoundtrack: CollectionBeforeChangeHook = async ({req,data,originalDoc})=>{
+  const value = data.soundtrack===undefined ? originalDoc?.soundtrack : data.soundtrack
+  if (value==null || value==='') { data.soundtrack=null; return data }
+  const id = relationshipID(value)
+  if (!id) throw new APIError('请重新选择配乐。',400)
+  // An unchanged stale reference must not prevent withdrawal or autosave.
+  if (id!==originalDoc?.soundtrack || data._status==='published') {
+    const result = await req.payload.count({collection:'music',req,overrideAccess:false,
+      where:{and:[{id:{equals:id}},{owner:{equals:data.owner}},{_status:{equals:'published'}},{visibility:{equals:'public'}}]}})
+    if (result.totalDocs!==1) throw new APIError('请移除失效配乐，或选择该作者已公开发布的音乐。',403)
+  }
+  data.soundtrack=id
+  return data
+}
+
+const music: CollectionConfig = {
+  slug:'music', labels:{singular:'音乐',plural:'音乐'},
+  admin:{useAsTitle:'title',hideAPIURL:true,defaultColumns:['title','artist','visibility','owner','_status','updatedAt'],
+    components:{edit:{UnpublishButton:'./WritingStatus#Unpublish'}}},
+  access:{read:own(),create:signedIn,update:own(),readVersions:own('version.owner'),delete:()=>false},
+  versions:{drafts:{autosave:{interval:1800,showSaveDraftButton:true}},maxPerDoc:30},
+  disableDuplicate:true,
+  hooks:{...editionHooks,beforeChange:[...editionHooks.beforeChange!,async({req,data,originalDoc})=>{
+    for(const [name,limit] of [['title',160],['artist',100],['summary',600]] as const){
+      const field=data[name]
+      if(field!=null && (typeof field!=='string' || field.length>limit)) throw new APIError('请检查音乐文字长度。',400)
+    }
+    const key = data.sourceKey===undefined ? originalDoc?.sourceKey : data.sourceKey
+    const clip = key ? await sound(data.owner,key) : null
+    if (key && !clip) throw new APIError('仅可使用该作者的音频。',403)
+    if (!clip && data._status==='published') throw new APIError('发布前请上传或选择一首音乐。',400)
+    data.sourceKey=clip?.key ?? null
+    data.seconds=clip?.seconds ?? null
+    const cover=data.cover===undefined?originalDoc?.cover:data.cover
+    if(cover!=null) {
+      const id=relationshipID(cover)
+      if(!id) throw new APIError('请检查音乐封面。',400)
+      await checkImages(req,data.owner,new Set([id]))
+    }
+    return data
+  }]},
+  fields:[
+    ...editionFields('private'),
+    {name:'artist',label:'作者 / 演唱者',type:'text',maxLength:100},
+    {name:'sourceKey',label:'音频',type:'text',admin:{components:{Field:'./AudioField#AudioField'}}},
+    {name:'seconds',label:'时长（秒）',type:'number',admin:{hidden:true}},
+    {name:'summary',label:'音乐手记',type:'textarea',maxLength:600},
+    {name:'cover',label:'封面',type:'upload',relationTo:'media',admin:{position:'sidebar'}},
+    {...owner},
+  ],
+}
+
+const videos: CollectionConfig = {
+  slug:'videos', labels:{singular:'视频',plural:'视频'},
+  admin:{useAsTitle:'title',hideAPIURL:true,defaultColumns:['title','visibility','owner','_status','updatedAt'],
+    components:{edit:{UnpublishButton:'./WritingStatus#Unpublish'}}},
+  access:{read:own(),create:signedIn,update:own(),readVersions:own('version.owner'),delete:()=>false},
+  versions:{drafts:{autosave:{interval:1800,showSaveDraftButton:true}},maxPerDoc:30},
+  disableDuplicate:true,
+  hooks:{...editionHooks,beforeChange:[...editionHooks.beforeChange!,async({req,data,originalDoc})=>{
+    for(const [name,limit] of [['title',160],['artist',100],['place',80],['taken',40],['summary',600]] as const){
+      const field=data[name]
+      if(field!=null && (typeof field!=='string'||field.length>limit))throw new APIError('请检查视频文字长度。',400)
+    }
+    const key=data.sourceKey===undefined?originalDoc?.sourceKey:data.sourceKey
+    const item=key?await clip(data.owner,key):null
+    if(key&&!item)throw new APIError('只可选用该作者的视频。',403)
+    if(!item&&data._status==='published')throw new APIError('发布前请上传或选择视频。',400)
+    data.sourceKey=item?.key??null
+    data.seconds=item?.seconds??null
+    const cover=data.cover===undefined?originalDoc?.cover:data.cover
+    if(cover!=null){
+      const id=relationshipID(cover)
+      if(!id)throw new APIError('请检查视频封面。',400)
+      await checkImages(req,data.owner,new Set([id]))
+    }
+    return data
+  }]},
+  fields:[...editionFields('private'),
+    {name:'sourceKey',type:'text',label:'视频',admin:{components:{Field:'./VideoField#VideoField'}}},
+    {name:'seconds',type:'number',label:'时长（秒）',admin:{hidden:true}},
+    {name:'artist',type:'text',label:'拍摄者',maxLength:100},
+    {name:'place',type:'text',label:'拍摄地点（手填，随作品展示）',maxLength:80},
+    {name:'taken',type:'text',label:'拍摄时间（手填，随作品展示）',maxLength:40},
+    {name:'summary',type:'textarea',label:'影记',maxLength:600},
+    {name:'cover',type:'upload',label:'自选封面（默认自动截帧）',relationTo:'media',admin:{position:'sidebar'}},
+    {...owner}],
+}
+
+const albums: CollectionConfig = {
+  slug: 'albums',
+  labels: { singular: '相册', plural: '摄影相册' },
+  admin: {
+    useAsTitle: 'title', hideAPIURL: true, defaultColumns: ['title','visibility','owner','_status','updatedAt'],
+    components: { edit: { UnpublishButton: './WritingStatus#Unpublish' } },
+  },
+  access: { read: own(), create: signedIn, update: own(), readVersions: own('version.owner'), delete: () => false },
+  versions: { drafts: { autosave: { interval: 1800, showSaveDraftButton: true } }, maxPerDoc: 30 },
+  disableDuplicate: true,
+  hooks: {
+    ...editionHooks,
+    beforeChange: [...editionHooks.beforeChange!, checkSoundtrack, async ({ data, originalDoc, req }) => {
+      for (const [name, limit] of [['title',160],['summary',600]] as const) {
+        const field = data[name]
+        if (field != null && (typeof field !== 'string' || field.length > limit))
+          throw new APIError('标题最多 160 字，简介最多 600 字。', 400)
+      }
+      const photos = albumPhotos(data.photos === undefined ? originalDoc?.photos ?? [] : data.photos)
+      if (!photos) throw new APIError('每册最多 80 张，照片不可重复，请检查封面、日期和图注。', 400)
+      if (data._status === 'published' && !photos.length) throw new APIError('请至少添加一张照片再发布。', 400)
+      data.photos = photos
+      await checkImages(req, data.owner, new Set(photos.map(item => item.id)))
+      return data
+    }],
+  },
+  fields: [
+    ...editionFields('private'),
+    { name: 'summary', type: 'textarea', label: '相册简介', maxLength: 600 },
+    { name: 'photos', type: 'json', label: '照片', defaultValue: [],
+      admin: { components: { Field: './AlbumField#AlbumField' } } },
+    { ...soundtrack }, { ...owner },
+  ],
+}
+
+const posts: CollectionConfig = {
+  slug: 'posts',
+  labels: { singular: '手记', plural: '手记' },
+  admin: {
+    useAsTitle: 'title', hideAPIURL: true, defaultColumns: ['title', 'category', 'visibility', 'owner', '_status', 'updatedAt'],
+    components: { edit: { UnpublishButton: './WritingStatus#Unpublish' } },
+  },
+  access: { read: own(), create: signedIn, update: own(), readVersions: own('version.owner'), delete: () => false },
+  versions: { drafts: { autosave: { interval: 1800, showSaveDraftButton: true } }, maxPerDoc: 30 },
+  hooks: {
+    ...editionHooks,
+    beforeChange: [...editionHooks.beforeChange!, checkSoundtrack, async ({ req, data, originalDoc }) => {
+      const error = formatError(data.body)
+      if (error) throw new APIError(error, 400)
+      const cover = data.cover === undefined ? originalDoc?.cover : data.cover
+      const images = inlineImageIDs(data.body === undefined ? originalDoc?.body : data.body)
+      if (!images) throw new APIError('请先完成正文图片上传', 400)
+      if (cover != null) {
+        const id = relationshipID(cover)
+        if (!id) throw new APIError('请重新选择封面', 400)
+        images.add(id)
+      }
+      if (images.size > 80) throw new APIError('每篇最多使用 80 张不同图片', 400)
+      await checkImages(req, data.owner, images)
+      const ids=filmIDs(data.body===undefined?originalDoc?.body:data.body)
+      if(!ids)throw new APIError('视频编号有误或超过 12 部。',400)
+      const previous=filmIDs(originalDoc?.body)
+      const check=[...ids].filter(id=>data._status==='published'||!previous?.has(id))
+      if(check.length){
+        const result=await req.payload.count({collection:'videos',req,overrideAccess:false,
+          where:{and:[{id:{in:check}},{owner:{equals:data.owner}},{_status:{equals:'published'}},{visibility:{equals:'public'}}]}})
+        if(result.totalDocs!==check.length)throw new APIError('请移除失效视频，只能使用本作者已公开发布的视频。',403)
+      }
+      return data
+    }],
+  },
+  fields: [
+    ...editionFields('public'),
+    { name: 'category', label: '栏目', type: 'select', required: true, defaultValue: 'life', admin: { position: 'sidebar' },
+      options: [{ label: '生活手记', value: 'life' }, { label: '技术笔记', value: 'tech' }, { label: '旅行手记', value: 'travel' }] },
+    { name: 'likesEnabled', label: '允许点赞', type: 'checkbox', defaultValue: false,
+      admin: { position: 'sidebar', description: '发布后生效，点赞最多保留 30 天。关闭后隐藏，密码或链接手记每次发布重新计数。' } },
+    { name: 'commentsEnabled', label: '允许评论', type: 'checkbox', defaultValue: false,
+      admin: { position: 'sidebar', description: '发布后生效。访客评论先审核，关闭后隐藏评论区。密码或链接手记每次发布均开始新讨论。' } },
+    { name: 'cover', label: '封面', type: 'upload', relationTo: 'media', admin: { position: 'sidebar' } },
+    { name: 'body', label: '正文', type: 'richText', required: true,
+      admin: { description: '「＋」可插入照片、视频、表格、代码、提示或折叠内容。连续照片自动组合；点图片编辑图注与地点。' } },
+    { ...soundtrack }, { ...owner },
+  ],
+}
+
+export default buildConfig({
+  secret,
+  cookiePrefix: 'shanwai',
+  admin: {
+    user: 'users', avatar: 'default', dateFormat: 'yyyy-MM-dd HH:mm',
+    importMap: { baseDir: src }, meta: { titleSuffix: ' · 山外手记' },
+  },
+  i18n: { supportedLanguages: { zh }, fallbackLanguage: 'zh' },
+  collections: [users, media, posts, albums, music, videos, comments, letters],
+  graphQL: { disable: true },
+  sharp,
+  upload: { limits: { fileSize: 12 * 1024 * 1024, files: 1 }, abortOnLimit: true },
+  editor: lexicalEditor({
+    features: [
+      ParagraphFeature(), HeadingFeature({ enabledHeadingSizes: ['h2', 'h3', 'h4'] }),
+      BoldFeature(), ItalicFeature(), InlineCodeFeature(), BlockquoteFeature(),
+      OrderedListFeature(), UnorderedListFeature(), ChecklistFeature(), IndentFeature(), HorizontalRuleFeature(),
+      LinkFeature({ enabledCollections: [], disableAutoLinks: true }), EXPERIMENTAL_TableFeature(),
+      BlocksFeature({ blocks: [
+        { slug:'film',labels:{singular:'视频',plural:'视频'},fields:[
+          {name:'video',label:'公开视频',type:'number',required:true,admin:{components:{Field:'./VideoField#VideoPick'}}},
+        ] },
+        { slug: 'snippet', labels: { singular: '代码块', plural: '代码块' }, fields: [
+          { type: 'select', name: 'language', label: '语言', options: [...languages], defaultValue: 'text' },
+          { type: 'textarea', name: 'code', label: '代码', required: true, maxLength: 24000 },
+        ] },
+        { slug: 'callout', labels: { singular: '信息框', plural: '信息框' }, fields: [
+          { type: 'select', name: 'tone', label: '类型', options: ['提示', '注意', '警告'], defaultValue: '提示' },
+          { type: 'textarea', name: 'message', label: '内容', required: true },
+        ] },
+        { slug: 'fold', labels: { singular: '折叠内容', plural: '折叠内容' }, fields: [
+          { type: 'text', name: 'summary', label: '小标题', required: true },
+          { type: 'textarea', name: 'message', label: '展开内容', required: true },
+        ] },
+      ] }),
+      FixedToolbarFeature(),
+      UploadFeature({ enabledCollections: ['media'], collections: { media: { fields: [
+        { name: 'caption', type: 'text', label: '本文图注（留空用图片说明）', maxLength: 160 },
+        { name: 'place', type: 'text', label: '拍摄地点（可选，随文章公开）', maxLength: 80 },
+      ] } } }), PhotoBatch(),
+    ],
+  }),
+  db: sqliteAdapter({
+    client: { url: 'file:' + path.join(dataDir, 'site.sqlite') },
+    busyTimeout: 5000, wal: true, autoIncrement: true,
+    push: process.env.SITE_INIT_SCHEMA === '1',
+  }),
+  typescript: { outputFile: path.join(src, 'payload-types.ts'), autoGenerate: false },
+})
