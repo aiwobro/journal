@@ -4,6 +4,7 @@ import config from '@payload-config'
 import { cookieName, isWriter, publishedGate } from './published'
 import { acceptsInvite, attemptBudget, invitation, issue, lifetime, matches } from './readingAccess'
 
+import { momentGate } from './publishedMoment'
 import { travelGate } from './publishedTravel'
 import { travelKind } from './travelRules'
 import { videoGate } from './publishedVideo'
@@ -28,7 +29,7 @@ export async function unlock(request: Request, id: string, resource: import("./r
   if (!length || length > 2048) return reply(413)
   const input = await request.json().catch(() => null)
   if (!input || !['password','invite','share'].includes(input.action)) return reply(400)
-  const post = travelKind(resource) ? await travelGate(resource,id) : resource==="video" ? await videoGate(id) : resource==="music" ? await musicGate(id) : resource==="album" ? await albumGate(id) : await publishedGate(id)
+  const post = resource==='moment'?await momentGate(id):travelKind(resource) ? await travelGate(resource,id) : resource==="video" ? await videoGate(id) : resource==="music" ? await musicGate(id) : resource==="album" ? await albumGate(id) : await publishedGate(id)
   if (!post) return reply(404)
   const { secret } = await getPayload({ config })
   if (input.action === 'share') {
@@ -43,7 +44,7 @@ export async function unlock(request: Request, id: string, resource: import("./r
   } else if (input.action !== 'invite' || !acceptsInvite(post, input.key, secret)) return reply(404)
   const res = reply(200)
   res.cookies.set(cookieName(post.id, resource), issue(post, secret), {
-    httpOnly: true, sameSite: 'strict', maxAge: lifetime, path: (travelKind(resource) ? '/map/'+resource+'/' : resource==='video' ? '/videos/' : resource==='music' ? '/music/' : resource==='album' ? '/albums/' : '/p/') + id,
+    httpOnly: true, sameSite: 'strict', maxAge: lifetime, path: (resource==='moment'?'/timeline/':travelKind(resource) ? '/map/'+resource+'/' : resource==='video' ? '/videos/' : resource==='music' ? '/music/' : resource==='album' ? '/albums/' : '/p/') + id,
     secure: url.protocol === 'https:' || !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host),
   })
   return res

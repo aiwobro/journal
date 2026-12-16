@@ -1,7 +1,7 @@
 'use client'
 
 import {useLayoutEffect,useState} from 'react'
-import {Header} from './Browse'
+import {Header,useMomentOrigin} from './Browse'
 import {Footer} from './Journal'
 import {AtlasMap,frame,world} from './AtlasMap'
 import {modes,workNames,type Atlas,type Pin,type JourneyKind,type Stop,type WorkKind} from '../../travelRules'
@@ -74,15 +74,16 @@ export function Travel({atlas,root='/'}:{atlas:Atlas;root?:string}){
   </main><Footer root={root}/></div>
 }
 
-type Memory={id:number;kind:JourneyKind;title:string;restricted:boolean;summary:string;places:Pin[];stops:Stop[];
+type Memory={memories?:{id:number;title:string;date:string}[];id:number;kind:JourneyKind;title:string;restricted:boolean;summary:string;places:Pin[];stops:Stop[];
   visits:{id:number;title:string;arrival:string;departure:string}[];works:{title:string;kind:WorkKind;url:string}[]}
 export function TravelDetail({item,root='/'}:{item:Memory;root?:string}){
-  const {places,stops,visits,works}=item
+  const time=useMomentOrigin()
+  const {places,stops,visits,works,memories}=item
   const [view,move]=useState(()=>frame(places))
   const [id,pick]=useState(places[0]?.id)
   const p=places.find(p=>p.id===id)
   return <div id="top"><Header travel root={root}/><main className="travelPage column" data-restricted={item.restricted||undefined}>
-    <a className="travelLink" href={root==='/'?'/map':root+'?map=1'}>← 返回山外足迹</a>
+    <a className="travelLink" href={time||(root==='/'?'/map':root+'?map=1')}>← {time?'返回时光':'返回山外足迹'}</a>
     <div className="travelHead"><h1>{item.title}</h1></div><p className="travelText">{item.summary}</p>
     {places.some(p=>p.point)&&<AtlasMap demo={root!=='/'} places={places} stops={stops} current={id} pick={pick} view={view} move={move}/>}
     {p&&<p className="travelStats" role="status">{item.kind==='trips'&&<a className="travelLink" href={url(root,'places',p.id)}>{p.title} ↗　</a>}{label(p)}
@@ -90,6 +91,8 @@ export function TravelDetail({item,root='/'}:{item:Memory;root?:string}){
     {stops.length>0&&<section className="travelLinks"><h2>沿途停留</h2>{stops.map((s,i)=><a key={i} className="travelLink" href={url(root,'places',s.place)}>
       {i+1}　{places.find(p=>p.id===s.place)?.title}<span>{dates(s)} →</span></a>)}</section>}
     {visits.length>0&&<section className="travelLinks"><h2>到访记忆</h2>{visits.map((v,i)=><a key={i} className="travelLink" href={url(root,'trips',v.id)}>{v.title}<span>{dates(v)} →</span></a>)}</section>}
+    {!!memories?.length&&<section className="travelLinks"><h2>彼时的时光</h2>{memories.map(m=>
+      <a key={m.id} className="timeLink" href={root==='/'?'/timeline/'+m.id:root+'?moment='+m.id}>{m.title}<span>{m.date} →</span></a>)}</section>}
     {works.length>0&&<section className="travelLinks"><h2>在这里留下的作品</h2>{works.map(w=><a key={w.url} className="travelLink" href={w.url}>{w.title}<span>{workNames[w.kind]} →</span></a>)}</section>}
   </main><Footer root={root}/></div>
 }

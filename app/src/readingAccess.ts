@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 
 export type Audience = 'public' | 'link' | 'password' | 'private'
-export type Resource = 'album' | 'music' | 'post' | 'video' | 'places' | 'trips'
+export type Resource = 'album' | 'music' | 'post' | 'video' | 'places' | 'trips' | 'moment'
 type Edition = { resource?: Resource; id: number; updatedAt: string; createdAt: string; visibility: Audience }
 export const lifetime = 12 * 3600
 const digestPattern = /^[\da-f]{32}:[\da-f]{64}$/

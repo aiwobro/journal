@@ -77,6 +77,7 @@ export interface Config {
     letters: Letter;
     places: Place;
     trips: Trip;
+    moments: Moment;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -94,6 +95,7 @@ export interface Config {
     letters: LettersSelect<false> | LettersSelect<true>;
     places: PlacesSelect<false> | PlacesSelect<true>;
     trips: TripsSelect<false> | TripsSelect<true>;
+    moments: MomentsSelect<false> | MomentsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -418,6 +420,73 @@ export interface Trip {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "moments".
+ */
+export interface Moment {
+  id: number;
+  title: string;
+  /**
+   * 发布后生效。重新发布会使旧分享链接和访客授权失效。
+   */
+  visibility: 'public' | 'link' | 'password' | 'private';
+  readingDigest?: string | null;
+  /**
+   * 文字、图注随时光展示。请核对是否透露具体日期、位置或实时行程。
+   */
+  summary?: string | null;
+  dates?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  dateKey?: string | null;
+  untilKey?: string | null;
+  approximate?: boolean | null;
+  topic?: ('life' | 'growth' | 'travel' | 'photo' | 'tech' | 'review') | null;
+  featured?: boolean | null;
+  /**
+   * 仅公开发布时生效。勾选将同时列出作者名称。不勾选的公开记录仍可直接访问。
+   */
+  listed?: boolean | null;
+  backlink?: boolean | null;
+  photos?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  links?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  mapReview?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  owner?: (number | null) | User;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -471,6 +540,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'trips';
         value: number | Trip;
+      } | null)
+    | ({
+        relationTo: 'moments';
+        value: number | Moment;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -687,6 +760,31 @@ export interface TripsSelect<T extends boolean = true> {
   summary?: T;
   stops?: T;
   works?: T;
+  owner?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "moments_select".
+ */
+export interface MomentsSelect<T extends boolean = true> {
+  title?: T;
+  visibility?: T;
+  readingDigest?: T;
+  summary?: T;
+  dates?: T;
+  dateKey?: T;
+  untilKey?: T;
+  approximate?: T;
+  topic?: T;
+  featured?: T;
+  listed?: T;
+  backlink?: T;
+  photos?: T;
+  links?: T;
+  mapReview?: T;
   owner?: T;
   updatedAt?: T;
   createdAt?: T;

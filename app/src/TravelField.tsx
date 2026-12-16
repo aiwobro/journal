@@ -2,8 +2,9 @@
 
 import {useAuth,useDocumentInfo,useField,useFormFields} from '@payloadcms/ui'
 import {useEffect,useState} from 'react'
+import {sources,type Source,type Reference} from './momentRules'
 import {relationshipID} from './access'
-import {consent,modes,workNames,type City,type Position,type Stop,type Work,type WorkKind} from './travelRules'
+import {consent,modes,workNames,type City,type Position,type Stop} from './travelRules'
 
 type Props={path:string;readOnly?:boolean}
 type Choice=City&{region?:string}
@@ -66,19 +67,20 @@ export function PositionField({path,readOnly}:Props){
 type Item={id:number;title:string}
 export function LinksField({path,readOnly}:Props){
   const travel=path==='stops'
-  const {value,setValue}=useField<(Work|Stop)[]>({path})
+  const namesByKind=path==='links'?sources:workNames
+  const {value,setValue}=useField<(Reference|Stop)[]>({path})
   const rows=value??[]
   const {user}=useAuth()
   const {data}=useDocumentInfo()
   const owner=relationshipID(data?.owner)??user?.id
-  const [kind,choose]=useState<WorkKind|'places'>(travel?'places':'posts')
+  const [kind,choose]=useState<Source>(travel?'places':'posts')
   const [page,turn]=useState(1)
   const [items,show]=useState<Item[]>([])
   const [more,next]=useState(false)
   const [error,fail]=useState(false)
   const [retry,refresh]=useState(0)
   const [titles,names]=useState<Record<string,string>>({})
-  const key=(row:Work|Stop)=>'place'in row?'places:'+row.place:row.kind+':'+row.id
+  const key=(row:Reference|Stop)=>'place'in row?'places:'+row.place:row.kind+':'+row.id
   const ids=rows.map(key).sort().join(',')
   useEffect(()=>{
     if(!owner)return
@@ -94,7 +96,7 @@ export function LinksField({path,readOnly}:Props){
       const result=await load(kind,'page='+page+'&limit=8&'+(travel?'draft=true':'draft=false&where[_status][equals]=published&where[visibility][equals]=public'))
       if(!task.signal.aborted){show(result.docs);next(result.hasNextPage)}
       const titles:Record<string,string>={}
-      for(const type of travel?['places']:Object.keys(workNames)){
+      for(const type of travel?['places']:Object.keys(namesByKind)){
         const keys=ids.split(',').filter(s=>s.startsWith(type+':')).map(s=>s.split(':')[1])
         if(!keys.length)continue
         const result=await load(type,'limit=40&draft=true&where[id][in]='+keys.join(','))
@@ -104,7 +106,7 @@ export function LinksField({path,readOnly}:Props){
     }
     run().catch(()=>{if(!task.signal.aborted)fail(true)})
     return ()=>task.abort()
-  },[kind,owner,page,ids,retry,travel])
+  },[kind,owner,page,ids,retry,travel,namesByKind])
   function move(i:number,d:number){
     const copy=rows.slice()
     copy.splice(i+d,0,...copy.splice(i,1))
@@ -113,15 +115,15 @@ export function LinksField({path,readOnly}:Props){
   return <fieldset disabled={readOnly} className="travelEdit">
     <legend>{travel?'到访与路线 · 最多 40 站':'关联作品 · 最多 24 篇'}</legend>
     <p>{travel?'单站即一次到访，可重复添加。日期随旅程展示，可留空。只有全部站点都公开且未隐藏位置，旅程才进入公开地图。连线按下列顺序，不代表真实轨迹。':'只可添加本作者已公开发布的作品。下架后不再展示；移除关联不影响原作。'}</p>
-    {!travel&&<select aria-label="作品类型" value={kind} onChange={e=>{show([]);choose(e.target.value as WorkKind);turn(1)}}>
-      {Object.entries(workNames).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>}
+    {!travel&&<select aria-label="作品类型" value={kind} onChange={e=>{show([]);choose(e.target.value as Source);turn(1)}}>
+      {Object.entries(namesByKind).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>}
     <div>{items.map(item=><button type="button" key={item.id} disabled={rows.length>=(travel?40:24)||!travel&&rows.some(r=>key(r)===kind+':'+item.id)}
       onClick={()=>setValue([...rows,travel?{place:item.id,arrival:'',departure:''}:{id:item.id,kind}])}>＋ {item.title||'#'+item.id}</button>)}</div>
     {error?<button type="button" onClick={()=>refresh(retry+1)}>读取失败，重试</button>:<div>
       {page>1&&<button type="button" onClick={()=>{show([]);turn(page-1)}}>上一页</button>}
       {more&&<button type="button" onClick={()=>{show([]);turn(page+1)}}>下一页</button>}</div>}
     {rows.map((row,i)=><section key={i}>
-      <strong>{i+1} · {'kind'in row?workNames[row.kind]+' · ':''}{titles[key(row)]||key(row)}</strong>
+      <strong>{i+1} · {'kind'in row?sources[row.kind]+' · ':''}{titles[key(row)]||key(row)}</strong>
       {'place'in row&&<div>{(['arrival','departure'] as const).map(k=><label key={k}>{k==='arrival'?'到访':'离开'}
         <input type="date" value={row[k]} onChange={e=>setValue(rows.map((r,j)=>i===j?{...r,[k]:e.target.value}:r))}/></label>)}</div>}
       <button type="button" disabled={!i} onClick={()=>move(i,-1)}>上移</button>

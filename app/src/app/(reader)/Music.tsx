@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { Header, Icon } from './Browse'
+import { Header, Icon, useMomentOrigin } from './Browse'
 import { AudioPlayer } from './AudioPlayer'
 
 export type Track = {title:string;artist:string;url:string;cover?:string;summary:string;seconds:number;src:string;restricted?:boolean}
@@ -120,11 +120,12 @@ export function MusicPage({entries,root='/',detail=false,page=1,pages=1}:{
   entries:Track[];root?:string;detail?:boolean;page?:number;pages?:number
 }) {
   const first=entries[0]
+  const time=useMomentOrigin()
   const back=root==='/'?'/music':root+'?music=1'
   return <div id="top"><Header music root={root}/>
     <main className="musicShelf column" data-restricted={detail && first?.restricted || undefined}>
       <div className="musicIntro">
-        {detail?<a className="trackLink" href={back}>← 全部音乐</a>:<span className="eyebrow">听见山外　/　MUSIC</span>}
+        {detail?<a className="trackLink" href={time||back}>← {time?'返回时光':'全部音乐'}</a>:<span className="eyebrow">听见山外　/　MUSIC</span>}
         <h1>{detail?first.title:'山外听音'}</h1>
         <p>{detail?first.summary:'把一路听见的风，留在这里。'}</p>
       </div>

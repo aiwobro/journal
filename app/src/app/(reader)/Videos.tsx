@@ -1,7 +1,7 @@
 'use client'
 
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
-import {Header,Icon,travelOrigin} from './Browse'
+import {Header,Icon,useMomentOrigin,travelOrigin} from './Browse'
 import {Footer} from './Journal'
 import {listingSource} from './sections'
 
@@ -76,6 +76,7 @@ export function VideosPage({entries,page=1,pages=1,root='/'}:{entries:Film[];pag
 
 export function VideoDetail({film,root='/'}:{film:Film;root?:string}){
   const index=root==='/'?'/videos':root+'?videos=1'
+  const time=useMomentOrigin()
   const [back,setBack]=useState(index)
   useEffect(()=>{
     const source=listingSource()
@@ -89,7 +90,7 @@ export function VideoDetail({film,root='/'}:{film:Film;root?:string}){
   },[index,root,film.id])
   return <div id="top"><Header root={root} videos/>
     <main className="filmDetail wrap" data-restricted={film.restricted||undefined}>
-      <a className="filmLink" href={back}>← {back.includes('/map/')||/\?(places|trips)=/.test(back)?'返回足迹':'全部影记'}</a>
+      <a className="filmLink" href={time||back}>← {time?'返回时光':back.includes('/map/')||/\?(places|trips)=/.test(back)?'返回足迹':'全部影记'}</a>
       <FilmPlayer film={film}/>
       <div className="column"><span className="eyebrow">山外影记　/　{duration(film.seconds)}</span>
         <h1>{film.title}</h1>

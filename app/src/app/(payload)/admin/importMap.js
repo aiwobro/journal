@@ -30,6 +30,8 @@ import { CommentLink as CommentLink_ae32eb65c541fb430f2edbabbab5ac3e } from '../
 import { LetterLink as LetterLink_ae32eb65c541fb430f2edbabbab5ac3e } from '../../../ReadingControls'
 import { PositionField as PositionField_ef2658a42da775b4f7ac2bec105348f6 } from '../../../TravelField'
 import { LinksField as LinksField_ef2658a42da775b4f7ac2bec105348f6 } from '../../../TravelField'
+import { DateField as DateField_6b94ee48d211ce7dbf4c941b999de742 } from '../../../MomentField'
+import { ReviewField as ReviewField_6b94ee48d211ce7dbf4c941b999de742 } from '../../../MomentField'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 
 /** @type import('payload').ImportMap */
@@ -66,5 +68,7 @@ export const importMap = {
   "./ReadingControls#LetterLink": LetterLink_ae32eb65c541fb430f2edbabbab5ac3e,
   "./TravelField#PositionField": PositionField_ef2658a42da775b4f7ac2bec105348f6,
   "./TravelField#LinksField": LinksField_ef2658a42da775b4f7ac2bec105348f6,
+  "./MomentField#DateField": DateField_6b94ee48d211ce7dbf4c941b999de742,
+  "./MomentField#ReviewField": ReviewField_6b94ee48d211ce7dbf4c941b999de742,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1
 }

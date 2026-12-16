@@ -6,7 +6,7 @@ let pending = 0
 function ordered(handler: ReturnType<typeof REST_PATCH>): typeof handler {
   return async (request, context) => {
     const { slug } = await context.params
-    if (!slug || !['posts','albums','music','videos','places','trips','media'].includes(slug[0])) return handler(request, context)
+    if (!slug || !['posts','albums','music','videos','places','trips','moments','media'].includes(slug[0])) return handler(request, context)
     if (pending >= (slug[0] === 'media' ? 3 : 12)) return Response.json({ message: '写入繁忙，请稍后重试。' }, { status: 503 })
     pending++
     try {

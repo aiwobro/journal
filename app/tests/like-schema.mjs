@@ -28,8 +28,24 @@ function schema(database){
 try{
   for(const {sql} of old.prepare("SELECT sql FROM sqlite_schema WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%' AND sql IS NOT NULL ORDER BY type DESC").all())db.exec(sql)
   const target=process.argv[4] ?? 'v5.3'
-  assert.match(target,/^(v5\.[34]|v6\.[1234])$/)
+  assert.match(target,/^(v5\.[34]|v6\.[12345])$/)
+  if(target==='v6.5'){
+    assert.equal(schema(old).length,24)
+    assert.equal(schema(fresh).length,26)
+    assert(!schema(old).some(t=>t.name==='moments'))
+    db.exec("INSERT INTO places(id,title) VALUES(123,'fixture'); INSERT INTO trips(id,title) VALUES(456,'journey')")
+  }
   db.exec(readFileSync('migrations/'+target+'.sql','utf8'))
+  if(target==='v6.5'){
+    assert.equal(db.prepare('SELECT title FROM places WHERE id=123').get().title,'fixture')
+    assert.equal(db.prepare('SELECT title FROM trips WHERE id=456').get().title,'journey')
+    assert.equal(db.prepare('SELECT count(*) n FROM moments').get().n,0)
+    db.exec('INSERT INTO moments DEFAULT VALUES')
+    assert.deepEqual({...db.prepare('SELECT _status,visibility,listed,backlink FROM moments').get()},
+      {_status:'draft',visibility:'private',listed:0,backlink:0})
+    const index="SELECT sql FROM sqlite_schema WHERE name='moments_list'"
+    assert.equal(db.prepare(index).get().sql,fresh.prepare(index).get().sql)
+  }
   const expected=schema(fresh)
   assert(expected.some(t=>t.name==='post_likes'))
   assert.deepEqual(schema(db),expected)

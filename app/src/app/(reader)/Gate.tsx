@@ -14,8 +14,8 @@ function Frame({ children, root }: {children: ReactNode; root: string}) {
   </section></main></>
 }
 
-async function exchange(id: string, data: object, album = false, music = false, video = false, travel?:'places'|'trips') {
-  const url = (travel ? '/map/'+travel+'/' : video ? '/videos/' : music ? '/music/' : album ? '/albums/' : '/p/') + id
+async function exchange(id: string, data: object, album = false, music = false, video = false, travel?:'places'|'trips'|'moment') {
+  const url = (travel==='moment'?'/timeline/': travel ? '/map/'+travel+'/' : video ? '/videos/' : music ? '/music/' : album ? '/albums/' : '/p/') + id
   const res = await fetch(url + '/unlock', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
   })
@@ -23,7 +23,7 @@ async function exchange(id: string, data: object, album = false, music = false, 
   return res.status
 }
 
-export function Invite({ id, album, music, video, travel }: { travel?:'places'|'trips'; video?:boolean; id: string; album?: boolean; music?:boolean }) {
+export function Invite({ id, album, music, video, travel }: { travel?:'places'|'trips'|'moment'; video?:boolean; id: string; album?: boolean; music?:boolean }) {
   const key = useRef<string | null>(null)
   const [status, setStatus] = useState<'loading' | 'invalid' | 'offline'>('loading')
   function open() {
@@ -44,12 +44,12 @@ export function Invite({ id, album, music, video, travel }: { travel?:'places'|'
     {status === 'offline' && <button onClick={open}>连接失败，点此重试</button>}</Frame>
 }
 
-export function PasswordGate({ id, demo, album, music, video, travel }: { travel?:'places'|'trips'; video?:boolean; id: string; music?:boolean; album?: boolean; demo?: { root: string; open: () => void } }) {
+export function PasswordGate({ id, demo, album, music, video, travel }: { travel?:'places'|'trips'|'moment'; video?:boolean; id: string; music?:boolean; album?: boolean; demo?: { root: string; open: () => void } }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   return <Frame root={demo?.root ?? '/'}>
-    <h1>{travel ? '这份足迹需要密码' : video ? '这段视频需要密码' : music ? '这首音乐需要密码' : album ? '这本相册需要密码' : '这篇手记需要密码'}</h1>
+    <h1>{travel==='moment'?'这段时光需要密码':travel ? '这份足迹需要密码' : video ? '这段视频需要密码' : music ? '这首音乐需要密码' : album ? '这本相册需要密码' : '这篇手记需要密码'}</h1>
     <p>{demo ? '虚构内容 · 仅演示界面，请勿输入真实密码。' : '请输入作者分享的阅读密码。'}</p>
     <form onSubmit={async event => {
       event.preventDefault()
@@ -70,8 +70,8 @@ export function PasswordGate({ id, demo, album, music, video, travel }: { travel
       <input type="password" ref={input} id="read-code" autoComplete="off" maxLength={128}
         readOnly={!!demo} defaultValue={demo ? 'example-only' : ''} required/>
       {error && <p role="alert">{error}</p>}
-      <button disabled={busy}>{demo ? '体验解锁（演示）' : busy ? '正在验证…' : travel ? '打开足迹' : video ? '打开视频' : music ? '打开音乐' : album ? '打开相册' : '打开手记'}</button>
+      <button disabled={busy}>{demo ? '体验解锁（演示）' : busy ? '正在验证…' : travel==='moment'?'打开时光':travel ? '打开足迹' : video ? '打开视频' : music ? '打开音乐' : album ? '打开相册' : '打开手记'}</button>
     </form>
-    <small>仅限本{travel ? '份' : video ? '段' : music ? '首' : album ? '册' : '篇'}，授权最多保留 12 小时。</small>
+    <small>仅限本{travel==='moment'?'段':travel ? '份' : video ? '段' : music ? '首' : album ? '册' : '篇'}，授权最多保留 12 小时。</small>
   </Frame>
 }

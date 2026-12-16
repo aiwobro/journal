@@ -13,6 +13,7 @@ process.umask(0o077)
 const secret = () => randomBytes(32).toString('hex')
 fs.mkdirSync('.runs', { recursive: true })
 const folder = fs.mkdtempSync(path.resolve('.runs/session-'))
+console.log('Isolated database:',path.basename(folder))
 const common = { ...process.env, NEXT_TELEMETRY_DISABLED:'1', PAYLOAD_TELEMETRY_DISABLED:'true',
   SITE_DATA_DIR: folder, PAYLOAD_SECRET: secret() }
 const adminPassword = secret()
@@ -274,6 +275,10 @@ try{
   if(['1','map','api'].includes(process.env.SITE_BROWSER)){
     const {mapTest}=await import('./map.mjs')
     await mapTest({base,request,phone,bob,admin,pw,content,image,secret})
+  }
+  if(['1','timeline','api'].includes(process.env.SITE_BROWSER)){
+    const {timelineTest}=await import('./timeline.mjs')
+    await timelineTest({base,request,phone,bob,admin,pw,content,image,secret})
   }
   console.log('RSS at end (MiB):',mem())
 }finally{

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { categories, sections, listing, listingSource, type Category, type Entry } from './sections'
+import { categories, sections, listing, listingSource, momentOrigin, type Category, type Entry } from './sections'
 
 const paths = {
   next: 'M9 5l7 7-7 7', prev: 'M15 5l-7 7 7 7',
@@ -18,7 +18,7 @@ export function Icon({ name }: {name: keyof typeof paths}) {
   </svg>
 }
 
-export function Header({ root, section, overlay = false, board = false, travel=false, albums = false, videos = false, music = false }: { root: string; section?: Category; overlay?: boolean; board?: boolean; travel?:boolean; albums?: boolean; videos?:boolean; music?: boolean }) {
+export function Header({ root, section, overlay = false, board = false, timeline=false, travel=false, albums = false, videos = false, music = false }: { root: string; section?: Category; overlay?: boolean; board?: boolean; timeline?:boolean; travel?:boolean; albums?: boolean; videos?:boolean; music?: boolean }) {
   const [open, setOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -50,6 +50,7 @@ export function Header({ root, section, overlay = false, board = false, travel=f
         <a href={root === '/' ? '/videos' : root+'?videos=1'} aria-current={videos ? 'page' : undefined}>视频</a>
         <a href={root === '/' ? '/music' : root+'?music=1'} aria-current={music ? 'page' : undefined}>音乐</a>
         <a href={root === '/' ? '/map' : root+'?map=1'} aria-current={travel ? 'page' : undefined}>足迹</a>
+        <a href={root==='/'?'/timeline':root+'?timeline=1'} aria-current={timeline?'page':undefined}>时光</a>
         <a href={root === '/' ? '/guestbook' : root+'?guestbook=1'} aria-current={board ? 'page' : undefined}>留言板</a>
       </nav>
     </div>
@@ -67,6 +68,12 @@ export function travelOrigin(root:string){
   if(root==='/'&&/^\/map\/(places|trips)\/[1-9]\d*$/.test(url.pathname))return url.pathname
   if(root!=='/'&&url.pathname===location.pathname&&/^\?(places|trips)=[1-9]\d*$/.test(url.search))return root+url.search
 }
+export function useMomentOrigin(){
+  const [href,set]=useState('')
+  useEffect(()=>{set(momentOrigin())})
+  return href
+}
+
 export function Back({ root, id }: {root: string; id: string}) {
   const [href, setHref] = useState(listing(root))
   const [footprint,mark]=useState(false)
@@ -82,7 +89,8 @@ export function Back({ root, id }: {root: string; id: string}) {
     const page = from.searchParams.get('page') ?? '1'
     if (/^[1-9]\d{0,5}$/.test(page)) setHref(listing(root, category, +page).replace('#notes', '#' + id))
   }, [id, root])
-  return <a className="back" href={href}>← {footprint?'返回足迹':'返回手记'}</a>
+  const time=useMomentOrigin()
+  return <a className="back" href={time||href}>← {time?'返回时光':footprint?'返回足迹':'返回手记'}</a>
 }
 
 export function Cover({ entries }: {entries: Entry[]}) {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useDocumentInfo, useForm, useFormBackgroundProcessing, useFormFields, useFormProcessing, toast } from '@payloadcms/ui'
+import { useAuth, useDocumentInfo, useForm, useFormBackgroundProcessing, useFormFields, useFormProcessing, toast } from '@payloadcms/ui'
 import { useRef, useState } from 'react'
 import { relationshipID } from './access'
 
@@ -24,7 +24,22 @@ export function CommentLink() {
 }
 
 export function ReadingControls() {
-  const { id, hasPublishedDoc, collectionSlug } = useDocumentInfo()
+  const { id, hasPublishedDoc, collectionSlug, data } = useDocumentInfo()
+  const {user}=useAuth()
+  async function record(){
+    if(!id||!collectionSlug||!user||!window.confirm('从公开作品创建一份私密时光草稿？只关联作品，不复制内容、日期或地点。'))return
+    setSaving(true)
+    try{
+      const res=await fetch('/api/moments?draft=true&depth=0',{method:'POST',
+        headers:{'Content-Type':'application/json','X-Writer':String(user.id)},
+        body:JSON.stringify({_status:'draft',title:'待补记的时光',visibility:'private',links:[{kind:collectionSlug,id:Number(id)}]})})
+      if(!res.ok)throw Error()
+      const draft=(await res.json()).doc.id
+      setDraft(draft)
+    }catch{toast.error('未确认创建，请核对作品是否公开发布并查看时光草稿。')}
+    finally{setSaving(false)}
+  }
+  const [draft,setDraft]=useState<number>()
   const mode = useFormFields(([fields]) => fields.visibility?.value)
   const { submit } = useForm()
   const processing = useFormProcessing()
@@ -32,7 +47,7 @@ export function ReadingControls() {
   const input = useRef<HTMLInputElement>(null)
   const [saving, setSaving] = useState(false)
   const [link, setLink] = useState('')
-  const url = (collectionSlug === 'places' || collectionSlug === 'trips' ? '/map/'+collectionSlug+'/' : collectionSlug === 'videos' ? '/videos/' : collectionSlug === 'music' ? '/music/' : collectionSlug === 'albums' ? '/albums/' : '/p/') + id
+  const url = (collectionSlug === 'moments' ? '/timeline/' : collectionSlug === 'places' || collectionSlug === 'trips' ? '/map/'+collectionSlug+'/' : collectionSlug === 'videos' ? '/videos/' : collectionSlug === 'music' ? '/music/' : collectionSlug === 'albums' ? '/albums/' : '/p/') + id
 
   async function save() {
     const password = input.current?.value ?? ''
@@ -82,6 +97,9 @@ export function ReadingControls() {
       {link && <><p role="status">未能访问剪贴板，请手动复制完整链接。</p>
         <input aria-label="手动复制链接" autoFocus readOnly value={link} onFocus={e=>e.target.select()}/></>}
     </>}
+    {id && hasPublishedDoc && collectionSlug!=='moments' && relationshipID(data?.owner)===user?.id &&
+      (draft?<a href={'/admin/collections/moments/'+draft} target="_blank" rel="noopener">继续编辑时光草稿 ↗</a>:
+        <button type="button" disabled={saving||processing||background} onClick={record}>记录到时光 · 创建私密草稿</button>)}
     {id && hasPublishedDoc && <a href={url} target="_blank" rel="noopener">查看已发布版 ↗</a>}
   </div>
 }

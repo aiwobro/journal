@@ -22,6 +22,9 @@ try {
   const tables = migration.split('-- private schema')[1]
   if (!tables) throw Error('缺少点赞表定义')
   await cms.db.drizzle.$client.executeMultiple('BEGIN IMMEDIATE;\n' + tables)
+  const timeline=readFileSync(new URL('../migrations/v6.5.sql', import.meta.url),'utf8').split('-- public timeline index')[1]
+  if(!timeline)throw Error('缺少时光索引')
+  await cms.db.drizzle.$client.executeMultiple('BEGIN IMMEDIATE;\n'+timeline)
   await cms.create({
     collection: 'users', overrideAccess: true, context: { provision: true },
     data: { email, password, name, role: 'admin' },

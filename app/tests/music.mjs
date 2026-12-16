@@ -202,6 +202,7 @@ export async function musicTest({base,folder,request,phone,bob,admin,pw,image,co
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
       }
       await follow('足迹','山外足迹')
+      await follow('时光','山外时光')
       await follow('相册','摄影相册')
       await follow('生活手记','生活手记')
       await follow('旅行手记','旅行手记')
