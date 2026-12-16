@@ -19,6 +19,7 @@ from site_schema import identify, upgrade_copy
 RUNS = Path(__file__).resolve().parents[1] / '.runs'
 DB = 'site.sqlite'
 CHUNK = 1024 * 1024
+RESERVE = 3 * 1024**3
 DIRS = re.compile(r'media|(?:audio|video)(?:/[1-9]\d*)?|video/[1-9]\d*/originals')
 FILES = re.compile(r'media/[^/]+\.webp|audio/[1-9]\d*/[a-f0-9]{32}\.(?:audio|zip|json)|'
                    r'video/[1-9]\d*/(?:originals/[a-f0-9]{64}\.original|[a-f0-9]{64}\.(?:plan|mp4|poster|thumb|json))')
@@ -155,9 +156,8 @@ def validate(root, items):
     return version
 
 
-def stage(lab, name, items, extra=0):
-    space = sum(info[1] for info in items.values()) + extra
-    require(shutil.disk_usage(lab).free > space + 3 * 1024**3, '磁盘余量不足')
+def stage(lab, name, space):
+    require(shutil.disk_usage(lab).free > space + RESERVE, '磁盘余量不足')
     dest = lab/name
     dest.mkdir(mode=0o700)  # exclusive; failed runs remain quarantined
     work = dest/'.incomplete'
@@ -187,7 +187,8 @@ def backup(lab):
         revision = db.execute('PRAGMA data_version').fetchone()
         items = inventory(src, source=True)
         wal = src/(DB+'-wal')
-        work = stage(lab, 'backup', items, regular(wal)[1] if wal.exists() else 0)
+        space = sum(info[1] for info in items.values()) + (regular(wal)[1] if wal.exists() else 0)
+        work = stage(lab, 'backup', space)
         deadline = time.monotonic() + 120
         def progress(*_):
             require(time.monotonic() < deadline, '数据库备份超时')
@@ -230,7 +231,8 @@ def restore(lab, expected, upgrade=False):
     report = verify(lab, expected)
     src = lab/'backup/data'
     items = inventory(src)
-    work = stage(lab, 'upgraded' if upgrade else 'restored', items, items[DB][1] if upgrade else 0)
+    space = sum(info[1] for info in items.values()) + (items[DB][1] if upgrade else 0)
+    work = stage(lab, 'upgraded' if upgrade else 'restored', space)
     copied = copy_files(src, work, items)
     require(copied == report['files'] == hashes(work, inventory(work)), '恢复副本与备份清单不符')
     version = report['schema']
@@ -242,7 +244,8 @@ def restore(lab, expected, upgrade=False):
     return {'from': report['schema'], 'schema': version, 'files': len(items)}
 
 
-def run(action, name, expected=None):
+@contextlib.contextmanager
+def workspace(name):
     require(re.fullmatch(r'recovery-[a-zA-Z0-9_-]{6,64}', name), '只允许隔离演练目录名')
     lab = RUNS/name
     directory(RUNS)
@@ -252,6 +255,11 @@ def run(action, name, expected=None):
         fd = os.open(lab, os.O_DIRECTORY | os.O_NOFOLLOW)
         stack.callback(os.close, fd)
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield lab
+
+
+def run(action, name, expected=None):
+    with workspace(name) as lab:
         if action == 'inspect':
             inventory(lab/'source', source=True)
             with connect(lab/'source') as db:

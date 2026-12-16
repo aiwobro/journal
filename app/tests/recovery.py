@@ -92,7 +92,7 @@ def seed(root, db):
     db.commit()
 
 
-def fresh():
+def fresh(multiframe=False):
     lab = workspace()
     root = lab/'source'
     env = dict(ENV, SITE_DATA_DIR=str(root), NODE_ENV='development', ADMIN_PASSWORD=secrets.token_hex(24),
@@ -103,6 +103,9 @@ def fresh():
         assert db.execute('PRAGMA journal_mode=WAL').fetchone()[0] == 'wal'
         db.execute('PRAGMA wal_autocheckpoint=0')
         seed(root, db)
+        if multiframe:
+            partial = root/'video/1/originals'/('c'*64+'.original')
+            partial.write_bytes(b'x' * (2*tool.CHUNK) + b'partial')
         assert (root/(tool.DB+'-wal')).stat().st_size > 0
         with tool.connect(root, frozen=True) as main_only:
             assert main_only.execute('SELECT count(*) FROM posts').fetchone() == (0,)
@@ -280,10 +283,15 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--legacy', metavar='V53_SESSION')
     parser.add_argument('--http', action='store_true')
+    parser.add_argument('--vault', action='store_true', help='also restore from an encrypted archive')
     args = parser.parse_args()
-    lab, sha = fresh()
+    lab, sha = fresh(multiframe=args.vault)
+    restored_lab = lab
+    if args.vault:
+        from vault_checks import exercise
+        restored_lab = exercise(lab, sha)
     if args.http:
-        restored_http(lab)
+        restored_http(restored_lab)
     negative(lab, sha)
     if args.legacy:
         legacy(args.legacy)
