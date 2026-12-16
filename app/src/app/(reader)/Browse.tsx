@@ -157,7 +157,7 @@ export function Cover({ entries }: {entries: Entry[]}) {
       <div className="strip">
         {slides.map((post, i) => <button key={i} onClick={() => move(i)}
           aria-label={post?.title ?? '摄影格言'} aria-current={position === i}>
-          {post ? <img src={post.image} alt="" loading="lazy"/> : <span>山外</span>}
+          {post ? <img src={post.image} srcSet={post.thumb} alt="" loading="lazy"/> : <span>山外</span>}
         </button>)}
       </div>
       <div className="paging">

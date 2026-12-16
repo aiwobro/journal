@@ -10,6 +10,7 @@ export type Entry = {
   date: string
   category: Category
   image?: string
+  thumb?: string
   url: string
 }
 

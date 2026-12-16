@@ -13,6 +13,8 @@ assert(lstatSync(process.env.SITE_DATA_DIR).isDirectory())
 assert.deepEqual(readdirSync(process.env.SITE_DATA_DIR),[])
 const init = spawnSync(process.execPath,['--import','tsx','scripts/init.ts'],{env:{...process.env,NODE_ENV:'development',ADMIN_PASSWORD:randomBytes(32).toString('hex'),ADMIN_EMAIL:'demo@example.test',ADMIN_NAME:'隔离测试'},stdio:'ignore',timeout:30000})
 assert.equal(init.status,0)
+// SITE_PERF=1 adds nine public sample covers and local first-view/navigation metrics.
+const perf = process.env.SITE_PERF === '1' ? await import('./reader-perf.mjs') : null
 // Synthetic load only, on a newly bootstrapped isolated fixture before serving.
 const database=new DatabaseSync(process.env.SITE_DATA_DIR+'/site.sqlite')
 try{
@@ -21,6 +23,7 @@ try{
     SELECT '合成记忆'||n,1,'published',CASE WHEN n>10000 THEN 'private' ELSE 'public' END,1,
       CASE WHEN n>10000 THEN '1800' ELSE CAST(1990+n%25 AS TEXT) END,'仅测试查询'
     FROM series`)
+  if (perf) await perf.seedCovers(database, process.env.SITE_DATA_DIR)
 }finally{database.close()}
 const picker=createServer()
 picker.listen(0,'127.0.0.1')
@@ -62,7 +65,9 @@ try {
   await login.arrayBuffer()
   browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--disable-dev-shm-usage']})
   for(const width of [390,1366]) {
-    const page=await browser.newPage({viewport:{width,height:844},isMobile:width===390,hasTouch:width===390,locale:'zh-CN'})
+    const options={viewport:{width,height:844},isMobile:width===390,hasTouch:width===390,locale:'zh-CN'}
+    if (perf) await perf.measureHome(browser, base, options)
+    const page=await browser.newPage(options)
     page.setDefaultTimeout(10000)
     let docs=0
     page.on('response',response=>{
@@ -96,6 +101,9 @@ try {
       await target.waitFor()
       const old=await page.evaluate(()=>performance.timeOrigin)
       const prior=await page.locator('main h1').innerText()
+      if (perf) await target.evaluate(link => link.addEventListener('click', () => {
+        performance.mark('nav-click')
+      }, {once:true, capture:true}))
       await target.click()
       await page.waitForTimeout(110)
       assert(await page.locator('main h1').isVisible())
@@ -104,10 +112,15 @@ try {
       const result=await page.evaluate(async()=>{
         await new Promise(f=>requestAnimationFrame(()=>requestAnimationFrame(f)))
         const main=document.querySelector('main')
-        return {origin:performance.timeOrigin,footAfter:document.querySelector('footer').getBoundingClientRect().top>=main.getBoundingClientRect().bottom,credit:!!document.querySelector('.previewCredit')}
+        const click=performance.getEntriesByName('nav-click').at(-1)
+        return {elapsed:click && Math.round(performance.now()-click.startTime),origin:performance.timeOrigin,footAfter:document.querySelector('footer').getBoundingClientRect().top>=main.getBoundingClientRect().bottom,credit:!!document.querySelector('.previewCredit')}
       })
       assert(!result.credit&&result.footAfter)
       assert.equal(old,result.origin)
+      if (perf) {
+        assert(Number.isFinite(result.elapsed))
+        console.log('PERF navigation', JSON.stringify({width,label,delayMs:350,headingCheckedMs:result.elapsed}))
+      }
       console.log(width,label,'document changed:',result.origin!==old,'footer below main:',result.footAfter)
     }
     assert.equal(docs,start)

@@ -21,6 +21,7 @@ export async function publishedList(category: Post['category'] | undefined, page
     entries: result.docs.map(({ id, title, category, updatedAt, cover }) => ({
       title, category, date: updatedAt.slice(0, 10), url: '/p/' + id,
       image: relationshipID(cover) ? '/p/' + id + '/cover' : undefined,
+      thumb: relationshipID(cover) ? '/p/' + id + '/cover?thumb=1' : undefined,
     })),
     pages: result.totalPages,
   }
@@ -76,6 +77,22 @@ async function interactionPost(raw: string, feature: 'commentsEnabled' | 'likesE
   if (!access || access === 'locked') return null
   const { id, owner, visibility, updatedAt } = post
   return { id, owner, visibility, updatedAt, ...access }
+}
+
+// Cards need neither the Lexical body nor a second lookup after authorization.
+export async function publishedCover(raw: string) {
+  const id = relationshipID(raw)
+  if (!id || String(id) !== raw) return null
+  const cms = await getPayload({ config })
+  const { docs } = await cms.find({
+    collection: 'posts', overrideAccess: true, draft: false, depth: 0, limit: 1,
+    where: { and: [published, { id: { equals: id } }] },
+    select: { visibility: true, cover: true, owner: true, createdAt: true, updatedAt: true, commentsEnabled: true },
+  })
+  const post = docs[0]
+  if (!post?.cover) return null
+  const access = await authorize(post, cms.secret)
+  return access && access !== 'locked' ? post : null
 }
 
 // Decide against the very same published snapshot that supplies the content.

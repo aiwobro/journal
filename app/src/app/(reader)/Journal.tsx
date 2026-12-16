@@ -29,9 +29,11 @@ export function Journal({ entries, section, page, pages, root = '/' }: JournalPr
           </div>
           {!entries.length && <p className="empty">{section ? '这个栏目还没有手记。' : '还没有公开的手记。'}</p>}
           <div className="cards">
-            {entries.map(post => <a id={anchor(post)} href={post.url} key={post.url}
+            {/* Request the lead card with the hero, not after its no-store response completes. */}
+            {entries.map((post, index) => <a id={anchor(post)} href={post.url} key={post.url}
               className={'entry ' + post.category + (post.image ? ' photo' : '')}>
-              {post.image ? <img src={post.image} alt="" loading="lazy" /> :
+              {post.image ? <img src={post.image} srcSet={index === 0 ? undefined : post.thumb} alt=""
+                loading={front && index === 0 ? 'eager' : 'lazy'} /> :
                 <span className="motif" aria-hidden="true">{post.category === 'tech' ? '</>' : '山外'}</span>}
               <div>
                 <small>{categories[post.category]}　/　<time dateTime={post.date}>{post.date.replaceAll('-', '.')}</time></small>
