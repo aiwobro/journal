@@ -1,6 +1,8 @@
 // Entry for the isolated static build; no Payload, session data or server modules.
 import { createRoot } from 'react-dom/client'
 import { useLayoutEffect, useState } from 'react'
+import {Timeline,MomentPage} from '../src/app/(reader)/Timeline'
+import {batch,selection} from '../src/timeline'
 import { Travel, TravelDetail } from '../src/app/(reader)/Travel'
 import { VideosPage, VideoDetail } from '../src/app/(reader)/Videos'
 import { AlbumIndex, AlbumView } from '../src/app/(reader)/Albums'
@@ -95,6 +97,45 @@ const music=[
 ].map(([title,cover,summary],i)=>({title,cover:photos[cover],summary,artist:'山外 · 原创合成小曲',
   src:String(i),seconds:durations[i],url:root+'?track='+(i+1)}))
 
+// Fictional recollections only. Reuse photo blobs rather than embedding new files.
+const memories=[
+  ['2026-04-03','雾散的时候，我们出发了','travel','lake','天没亮就往码头走。船夫递给我一杯热茶，说雪线就在雾后面。第四天，在松林的尽头，我终于看见那条白色的线。','2026-04-09',true],
+  ['2026-03-25T17:12','窗台上的第一片新叶','life','','出门前还只是一点绿，回来时，叶子已经舒展开了。'],
+  ['2026-02','听见晚风','growth','forest','试着用几个音符，记下松林里风穿过枝梢的声音。'],
+  ['2025-12','这一年的十二张照片','review','boat','每个月选一张。翻到最后，才发现最喜欢的还是有人的风景。','',true],
+  ['2025-10-03','在白崖，等一场日落','travel','coast','原以为是去看海，回来时记住的却是路边的小花。'],
+  ['2025-06','写给自己的相册','tech','','试着写了一个小程序，把散落的照片按颜色排列。'],
+  ['2025-03-19','第一次拍到飞鸟','photo','boatPrint','拍了很多张空空的水面，终于有一只飞进画框。'],
+  ['2024-10','每周走一条新路','life','forestPrint','周末，带着相机出门，不设目的地。','至今',true],
+  ['2024-07-08','把夏天装进玻璃瓶','life','','梅子、冰糖，还有耐心。'],
+  ['2024-01','一个人的山路','growth','italy','走得很慢，但没有回头。'],
+  ['2023-12','留住这一年','review','','把没寄出的明信片收进木盒。'],
+  ['2023-05','我们的第一顶帐篷','travel','tent','半夜醒来，雨点落在头顶，像一场小小的演奏。'],
+  ['2022','开始学摄影','photo','sun','从一台旧相机开始，学习看见。','2023',true],
+  ['2020','离开熟悉的小镇','growth','','只记得那一年，窗外都是没见过的树。'],
+  ['2025-04','海边来信','life','coast','在潮岛的邮局，给未来的自己寄一封信。'],
+].map(([date,title,topic,key,summary,until='',featured=false],i)=>({id:i+1,date,title,topic,summary,until,featured,
+  image:photos[key],approx:date.length===4,author:i===14?'2':''}))
+
+function timeView(query){
+  const s=selection(query),authors=[{key:'',name:'林舟'},{key:'2',name:'小禾'}]
+  const item=memories.find(m=>m.id===Number(query.get('moment')))
+  if(item){
+    const links=item.id===1?[
+      ['trips',{title:'从雾湖到雪线',url:root+'?trips=1'}],['places',{title:'雾湖初醒',url:root+'?places=1'}],
+      ['albums',albums[0].entry],['posts',entries[0]],['music',music[0]],['videos',films[0]]
+    ]:item.id===3?[['music',music[1]]]:item.id===5?[['trips',{title:'向南，去看海',url:root+'?trips=2'}]]:[]
+    return <MomentPage root={root} item={{...item,author:authors.find(a=>a.key===item.author).name,
+      links:links.map(([kind,w])=>({kind,url:w.url,title:w.title})),
+      photos:[item.image,...item.id===1?[photos.forest,photos.italy]:[]].filter(Boolean).map(src=>({src,thumb:src,alt:item.title,caption:''}))}}/>
+  }
+  const all=memories.filter(m=>m.author===s.author&&(!s.topic||m.topic===s.topic)&&(!s.featured||m.featured))
+    .sort((a,b)=>(s.asc?1:-1)*(a.date.localeCompare(b.date)||a.id-b.id))
+  const filtered=all.filter(m=>m.date.startsWith(s.year))
+  return <Timeline root={root} data={{authors,selection:s,years:[...new Set(all.map(m=>m.date.slice(0,4)))],
+    count:filtered.length,cards:filtered.slice((s.page-1)*batch,s.page*batch)}}/>
+}
+
 function Demo({search, restoreY}) {
   const query = new URLSearchParams(search)
   const section = sections.find(key => key === query.get('category'))
@@ -110,6 +151,7 @@ function Demo({search, restoreY}) {
     else window.scrollTo({top:0,behavior:'instant'})
   }, [search, restoreY])
   const [opened, setOpened] = useState(false)
+  if(query.has('timeline')||query.has('moment'))return timeView(query)
   if(['map','places','trips'].some(k=>query.has(k))){
     const places=[
       ['雾湖初醒','风屿','浅湾',604,632,'lake','木船划过湖面，水杉的影子碎成一片一片。'],
@@ -130,6 +172,7 @@ function Demo({search, restoreY}) {
     const visits=place?trips.flatMap(t=>t.stops.filter(s=>s.place===place.id).map(s=>({...s,id:t.id,title:t.title}))):[]
     const works=[{...entries[0],kind:'posts'},{...albums[0].entry,kind:'albums'},{...films[0],kind:'videos'}]
     return <TravelDetail root={root} item={{...work,kind:place?'places':'trips',stops:trip?.stops||[],visits,works,
+      memories:work.id===1?[memories[0]]:trip?.id===2?[memories[4]]:[],
       places:place?[place]:trip.stops.map(s=>places[s.place-1])}}/>
   }
   if(query.has('videos'))return <VideosPage entries={films} root={root}/>
@@ -173,7 +216,7 @@ function render(restoreY) {
   search = location.search
   app.render(<MusicRoom demoSource={sketch}>
     <Demo key={search} search={search} restoreY={restoreY}/>
-    <div className="previewCredit">V6.4 设计预览 · 虚构群岛与旅程，非真实地图 · 原创短片与合成音乐 · 人物、文字和相册信息均为虚构 · 摄影来自 Unsplash</div>
+    <div className="previewCredit">V6.5 设计预览 · 时光为虚构示例，互动及解锁仅模拟 · 虚构群岛与旅程，非真实地图 · 原创短片与合成音乐 · 人物、文字和相册信息均为虚构 · 摄影来自 Unsplash</div>
   </MusicRoom>)
 }
 render()

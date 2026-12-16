@@ -11,6 +11,9 @@
 /v4/*
   Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 
+/v6-5/*
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+
 /v6-4/*
   Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 

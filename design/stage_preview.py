@@ -19,6 +19,7 @@ FILES = {
     "v5-1/index.html": ROOT / "v5.1.html",
     "v5-2/index.html": ROOT / "v5.2.html",
     "v5-3/index.html": ROOT / "v5.3.html",
+    "v6-5/index.html": ROOT / "v6.5.html",
     "v6-4/index.html": ROOT / "v6.4.html",
     "v6-3/index.html": ROOT / "v6.3.html",
     "v6-2/index.html": ROOT / "v6.2.html",

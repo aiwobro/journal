@@ -5,7 +5,7 @@ import { notes } from './field-notes.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright-core')
 const browser = await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--disable-dev-shm-usage','--disable-audio-output']})
 const remote = process.env.PUBLIC_PREVIEW === '1'
-const url = remote ? 'https://preview.keqiao.wang/v6-4/' : pathToFileURL('../v6.4.html').href
+const url = remote ? 'https://preview.keqiao.wang/v6-5/' : pathToFileURL((process.env.DEMO_TRIAL||'..')+'/v6.5.html').href
 try {
   const errors=[]
   for(const width of [390,1366]) {
@@ -64,6 +64,29 @@ try {
     await page.locator('.trackPlay').click()
     await page.waitForFunction(()=>!document.querySelector('audio').paused)
     await page.getByRole('button',{name:'收起',exact:true}).click()
+    await follow('时光','山外时光')
+    await check()
+    assert.equal(await page.locator('.momentCard').count(),12)
+    await page.getByText('下一页 →').click()
+    await page.locator('#moment-14').waitFor()
+    await page.locator('.timeYears').getByText('2026').click()
+    await page.locator('#moment-1').click()
+    await page.locator('[data-photo]').first().click()
+    await page.locator('.viewer[open] img').waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('#keepsakes a').first().click()
+    await page.getByRole('heading',{name:'从雾湖到雪线'}).waitFor()
+    await page.getByText('← 返回时光').click()
+    await page.locator('.momentPage>a').first().click()
+    await page.waitForURL(/year=2026#moment-1/)
+    await page.getByText('小禾',{exact:true}).click()
+    await page.locator('#moment-15').waitFor()
+    await page.getByText('林舟',{exact:true}).click()
+    await page.getByText('✦ 重要节点',{exact:true}).click()
+    assert.equal(await page.locator('.momentCard').count(),4)
+    assert(await audio.evaluate(a=>!a.paused&&a===document.querySelector('audio')))
+    assert.equal(documents,start)
+    console.log('PASS timeline authors, chapters, photos, paging, map and return',width)
     await follow('足迹','山外足迹')
     await page.locator('.atlasSurface svg path').first().waitFor({state:'attached'})
     await check()

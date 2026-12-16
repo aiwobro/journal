@@ -36,13 +36,16 @@ const drawing=islands.map(([x,y,w,h],i)=>'M'+Array.from({length:144},(_,j)=>{
 }).join(' ')+'Z').join('')
 const bundle = await build({
   plugins:[{name:'fictional-islands',setup(b){
+    b.onResolve({filter:/^\.\/timeline\.css$/},()=>({path:'timeline.css',namespace:'inline-css'}))
+    b.onLoad({filter:/^timeline\.css$/,namespace:'inline-css'},()=>({contents:'',loader:'empty'}))
     b.onLoad({filter:/[\\/]src[\\/]land\.json$/},()=>({contents:JSON.stringify(drawing),loader:'json'}))
   }}],
   entryPoints:['tests/demo.jsx'],write:false,bundle:true,minify:true,charset:'utf8',jsx:'automatic',
   define:{'process.env.NODE_ENV':'"production"'},legalComments:'eof',metafile:true,
 })
 for(const name of Object.keys(bundle.metafile.inputs)){
-  assert(/^(node_modules\/(react|react-dom|scheduler|marked)\/|tests\/(demo\.jsx|sketches\.mjs|field-notes\.mjs|structured\.mjs)$|src\/land\.json$|src\/(structure|markdown|commentRules|travelRules)\.ts$|src\/app\/\(reader\)\/(Browse|Journal|sections|ReadingTools|Prose|Gate|Conversation|Likes|Guestbook|Albums|AudioPlayer|Music|Videos|Travel|AtlasMap)\.tsx?$)/.test(name),name)
+  if(name==='inline-css:timeline.css')continue
+  assert(/^(node_modules\/(react|react-dom|scheduler|marked)\/|tests\/(demo\.jsx|sketches\.mjs|field-notes\.mjs|structured\.mjs)$|src\/land\.json$|src\/(structure|markdown|commentRules|travelRules|momentRules|timeline)\.ts$|src\/app\/\(reader\)\/(Browse|Journal|sections|ReadingTools|Prose|Gate|Conversation|Likes|Guestbook|Albums|AudioPlayer|Music|Videos|Travel|AtlasMap|Timeline)\.tsx?$)/.test(name),name)
 }
 const js = bundle.outputFiles[0].text
 const font = (await readFile('public/fonts/shanwai.ttf')).toString('base64')
@@ -53,11 +56,12 @@ const html = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>山外手记 · V6.4 山外足迹</title>
+<title>山外手记 · V6.5 山外时光</title>
 <style>${css}
 ${await read('src/app/(reader)/audio.css')}
 ${await read('src/app/(reader)/video.css')}
 ${await read('src/app/(reader)/travel.css')}
+${await read('src/app/(reader)/timeline.css')}
 #demo>div:first-child{min-height:100svh}
 #demo main[tabindex="-1"]:focus{outline:none}
 .previewLoading{display:grid;place-content:center;text-align:center;background:linear-gradient(140deg,var(--wash),var(--page));color:var(--sub)}
@@ -75,5 +79,8 @@ ${license.replaceAll('--','—')} -->
 assert(!/\/api\/|\/admin\b|\.runs\/|PAYLOAD_SECRET|@example\.test|localhost|127\.0\.0\.1|\/root\/|site\.sqlite|sourceMappingURL/i.test(html))
 assert(html.includes(drawing)&&!html.includes('1808926')&&!html.includes('cities.dat'))
 assert(Buffer.byteLength(html)<3000000)
-await writeFile('../v6.4.html',html,{flag:'wx'})
-console.log('v6.4.html',Buffer.byteLength(html),'bytes; assets:',Object.keys(photos).join(', '),'films:',films.map(f=>Buffer.from(f.video,'base64').length))
+const trial=process.env.DEMO_TRIAL
+if(trial)assert.match(trial,/^\.runs\/demo-v65-[A-Za-z0-9]+$/)
+const output=trial?trial+'/v6.5.html':'../v6.5.html'
+await writeFile(output,html,{flag:'wx'})
+console.log(output,Buffer.byteLength(html),'bytes; assets:',Object.keys(photos).join(', '),'films:',films.map(f=>Buffer.from(f.video,'base64').length))
