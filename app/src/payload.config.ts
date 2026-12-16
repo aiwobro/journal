@@ -20,6 +20,7 @@ import { letters } from './letters'
 import { newDigest, validDigest, validPassword } from './readingAccess'
 import { filmIDs, formatError, languages } from './structure'
 import { checkRevision, conflictMessage } from './writing'
+import { adminCookies, origin, safeError, validMemberPassword } from './adminAuth'
 import { adminOnly, inlineImageIDs, own, relationshipID, setOwner, signedIn } from './access'
 
 const src = path.dirname(fileURLToPath(import.meta.url))
@@ -34,19 +35,46 @@ const users: CollectionConfig = {
   slug: 'users',
   labels: { singular: '成员', plural: '成员' },
   admin: { useAsTitle: 'name', hideAPIURL: true, defaultColumns: ['name', 'role', 'email'] },
-  auth: { maxLoginAttempts: 5, lockTime: 600000, tokenExpiration: 28800 },
+  auth: {
+    maxLoginAttempts: 5, lockTime: 600000, tokenExpiration: 28800,
+    useSessions: true, cookies: adminCookies, removeTokenFromResponses: true,
+  },
   access: {
-    admin: ({ req }) => Boolean(req.user),
+    admin: ({ req }) => req.user?.role === 'admin' || req.user?.role === 'author',
+    unlock: adminOnly,
     read: own('id'), create: adminOnly, update: adminOnly, delete: () => false,
   },
   hooks: {
-    beforeChange: [({ operation, req, context, data }) => {
-      // The built-in first-user endpoint can otherwise skip collection access.
-      if (operation === 'create' && req.user?.role !== 'admin' &&
-          !(req.payloadAPI === 'local' && context.provision === true)) {
-        throw new APIError('仅站主可以添加成员', 403)
+    beforeOperation: [({ operation }) => {
+      if (operation === 'forgotPassword' || operation === 'resetPassword') {
+        throw new APIError('未开放邮件找回，请联系管理员。', 403)
+      }
+    }],
+    beforeChange: [({ operation, req, context, data, originalDoc }) => {
+      // Also guard first-user registration and Local API calls bypassing collection access.
+      const provision = operation === 'create' && req.payloadAPI === 'local' && context.provision === true
+      if (!provision && req.user?.role !== 'admin') throw new APIError('仅管理员可以管理成员', 403)
+      if ((operation === 'create' || data.password) && !validMemberPassword(data.password)) {
+        throw new APIError('成员密码需 16～128 位，首尾空白不计入最低长度。', 400)
+      }
+      if (operation === 'create') {
+        data.sessions = []
+      } else {
+        const self = req.user?.id === originalDoc.id
+        const roleChanged = data.role !== undefined && data.role !== originalDoc.role
+        if (self && roleChanged) throw new APIError('不能修改自己的角色。', 403)
+        if (roleChanged || (data.email !== undefined && data.email !== originalDoc.email) || data.password) {
+          data.sessions = []
+          // Payload otherwise preserves the current session when changing one's own password.
+          if (self && req.user && '_sid' in req.user) delete req.user._sid
+        }
       }
       return data
+    }],
+    afterRead: [({ doc, overrideAccess }) => {
+      // Internal JWT validation needs the session list; client projections never do.
+      if (!overrideAccess) delete doc.sessions
+      return doc
     }],
   },
   fields: [
@@ -368,6 +396,28 @@ const posts: CollectionConfig = {
 export default buildConfig({
   secret,
   cookiePrefix: 'shanwai',
+  csrf: [origin],
+  logger: { options: {
+    hooks: {
+      logMethod(args, method) {
+        // Pino copies err.message to msg *before* applying field serializers.
+        const [entry] = args
+        if (entry instanceof Error || (entry && typeof entry === 'object' && 'err' in entry)) {
+          method.call(this, { err: safeError(entry instanceof Error ? entry : entry.err) }, '后台请求错误')
+          return
+        }
+        method.apply(this, args)
+      },
+    },
+    redact: {
+      paths: ['password', 'token', 'email', 'req', 'headers', 'user', 'data', 'body'], remove: true,
+    },
+  } },
+  // Never fall back to the console mail adapter (reset links contain credentials).
+  email: () => ({
+    name: 'disabled', defaultFromAddress: 'disabled@example.invalid', defaultFromName: '山外手记',
+    sendEmail: async () => { throw new Error('邮件发送未启用') },
+  }),
   admin: {
     user: 'users', avatar: 'default', dateFormat: 'yyyy-MM-dd HH:mm',
     importMap: { baseDir: src }, meta: { titleSuffix: ' · 山外手记' },

@@ -8,4 +8,8 @@ type Props = {
 }
 
 export const generateMetadata = (props: Props) => generatePageMetadata({ config, ...props })
-export default (props: Props) => RootPage({ config, importMap, ...props })
+export default async function Page(props: Props) {
+  const [page] = (await props.params).segments ?? []
+  if (page === 'forgot') return <main><h1>找回密码</h1><p>未开放邮件找回，请联系管理员重设密码。</p><a href="/admin/login">返回登录</a></main>
+  return RootPage({ config, importMap, ...props })
+}

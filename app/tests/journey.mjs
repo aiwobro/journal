@@ -29,8 +29,10 @@ await once(portPicker,'listening')
 const port=portPicker.address().port
 await new Promise(resolve=>portPicker.close(resolve))
 const base='http://127.0.0.1:'+port
+// Simulate a fixed HTTPS origin at the application boundary; transport stays loopback.
+const adminOrigin=process.env.SITE_BROWSER==='auth'?'https://admin.example.test':base
 const server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p',String(port)],{
-  env:{...common,NODE_ENV:'production'},stdio:['ignore','inherit','inherit'],
+  env:{...common,NODE_ENV:'production',SITE_ADMIN_ORIGIN:adminOrigin},stdio:['ignore','inherit','inherit'],
 })
 const mem=()=>Math.round(Number(fs.readFileSync('/proc/'+server.pid+'/status','utf8').match(/VmRSS:\s+(\d+)/)[1])/1024)
 let peak=0
@@ -52,7 +54,17 @@ async function request(route, token, method='GET', data, expected=200) {
   return out
 }
 const denied=[401,403,404]
-const login=(email,password)=>request('/api/users/login',null,'POST',{email,password})
+// Only the test process reads HttpOnly cookies to exercise existing JWT API clients.
+async function login(email,password) {
+  const res=await fetch(base+'/api/users/login',{method:'POST',headers:{origin:adminOrigin,'content-type':'application/json'},
+    body:JSON.stringify({email,password})})
+  assert.equal(res.status,200,'member login')
+  const result=await res.json()
+  assert(!('token' in result))
+  const token=res.headers.get('set-cookie')?.match(/^shanwai-token=([^;]+)/)?.[1]
+  assert(token)
+  return {...result,token}
+}
 const content=text=>({root:{type:'root',version:1,direction:null,format:'',indent:0,children:[
   {type:'paragraph',version:1,direction:null,format:'',indent:0,children:[{type:'text',text,version:1,detail:0,format:0,mode:'normal',style:''}]}
 ]}})
@@ -63,6 +75,18 @@ try{
   }
   assert((await request('/')).includes('还没有公开的手记。'))
   console.log('RSS after first read (MiB):',mem())
+  if(process.env.SITE_BROWSER==='auth'){
+    const {authTest}=await import('./admin-auth.mjs')
+    await authTest({base,adminOrigin,folder,request,login,adminPassword,secret})
+  }else await journey()
+  console.log('RSS at end (MiB):',mem())
+}finally{
+  clearInterval(monitor)
+  console.log('Peak server RSS sampled (MiB):',server.exitCode===null ? Math.max(peak,mem()) : peak)
+  if(server.exitCode===null){server.kill('SIGTERM');await once(server,'exit')}
+}
+
+async function journey() {
   const admin=await login('admin@example.test',adminPassword)
   const pw=secret()
   for(const name of ['alice','bob']){
@@ -290,9 +314,4 @@ try{
     const {timelineTest}=await import('./timeline.mjs')
     await timelineTest({base,request,phone,bob,admin,pw,content,image,secret})
   }
-  console.log('RSS at end (MiB):',mem())
-}finally{
-  clearInterval(monitor)
-  console.log('Peak server RSS sampled (MiB):',server.exitCode===null ? Math.max(peak,mem()) : peak)
-  if(server.exitCode===null){server.kill('SIGTERM');await once(server,'exit')}
 }
