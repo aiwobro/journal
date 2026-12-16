@@ -97,7 +97,13 @@ export async function privacyTest({base,folder,request,phone,bob,admin,pw,image,
     assert((await request(url,user.token)).includes(text))
     for(const route of photos)await request(route,user.token)
   }
-  await request('/api/posts/versions/'+version+'?draft=true',phone.token,'POST',{})
+  const restorePath='/api/posts/versions/'+version+'?draft=true'
+  const beforeRestore=await latest()
+  await request(restorePath,phone.token,'POST',{},428)
+  await request(restorePath,phone.token,'POST',{},409,{'X-Restore-Base':doc.updatedAt})
+  assert.equal((await latest()).updatedAt,beforeRestore.updatedAt)
+  await request(restorePath,phone.token,'POST',{},200,{'X-Restore-Base':beforeRestore.updatedAt})
+  await request(restorePath,phone.token,'POST',{},409,{'X-Restore-Base':beforeRestore.updatedAt})
   assert.equal((await latest()).visibility,'private')
   await request(url,null,'GET',undefined,404)
   await update({visibility:'password'},false,400)
@@ -121,7 +127,7 @@ export async function privacyTest({base,folder,request,phone,bob,admin,pw,image,
   const valid=await exchange({action:'invite',key:next},200)
   if(['1','privacy'].includes(process.env.SITE_BROWSER)){
     const { privacyBrowser } = await import('./privacy-browser.mjs')
-    await privacyBrowser({base,folder,pw,url,key:next,raw,latest,update,text,title,secret})
+    await privacyBrowser({base,folder,pw,url,key:next,raw,latest,update,text,title,secret,version})
   }
   await update({_status:'draft'})
   await visit(valid,false,true)
@@ -134,7 +140,8 @@ export async function privacyTest({base,folder,request,phone,bob,admin,pw,image,
   const enter=(password,status)=>exchange({action:'password',password},status,null,target)
   const oldVisit=await enter(password,200)
   await request(endpoint,phone.token,'PATCH',{updatedAt:restored.updatedAt,newReadingPassword:changed,_status:'published'})
-  await request('/api/posts/versions/'+older.id+'?draft=true',phone.token,'POST',{})
+  const current=await request(endpoint+'?draft=true&depth=0',phone.token)
+  await request('/api/posts/versions/'+older.id+'?draft=true',phone.token,'POST',{},200,{'X-Restore-Base':current.updatedAt})
   const restoredDraft=await request(endpoint+'?draft=true&depth=0',phone.token)
   await request(endpoint,phone.token,'PATCH',{updatedAt:restoredDraft.updatedAt,_status:'published'})
   await enter(password,403)

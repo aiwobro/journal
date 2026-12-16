@@ -113,6 +113,7 @@ def fresh(multiframe=False):
         db.execute("INSERT INTO posts(title) VALUES('NOT COMMITTED')")
         answer = tool.run('backup', lab.name)
         db.rollback()
+    assert (root/'.auth-epoch').is_file() and not (lab/'backup/data/.auth-epoch').exists()
     sha = answer['manifest_sha256']
     assert tool.run('verify', lab.name, sha)['schema'] == 'v6.5'
     denied(lambda: tool.run('backup', lab.name))
@@ -136,7 +137,7 @@ def fresh(multiframe=False):
     return lab, sha
 
 
-def restored_http(lab):
+def restored_http(lab, revoked=None):
     # Real production build, synthetic bytes. Do not use a shared origin or a configured secret.
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
@@ -173,6 +174,8 @@ def restored_http(lab):
         for route in ROUTES.values():
             path = f'/{route}/1'
             assert b'TEST-RESTRICTED' not in request(path, 200)[1], route
+            if revoked:
+                assert b'TEST-RESTRICTED' not in request(path, 200, revoked[route])[1], route
             request(path+'/unlock', 403, password=PASSWORD+'x')
             response, _ = request(path+'/unlock', 200, password=PASSWORD)
             cookies[route] = response.getheader('set-cookie').split(';')[0]
@@ -186,9 +189,12 @@ def restored_http(lab):
             path = f'/{route}/1/{suffix}'
             request(path, 404)
             request(path, 404, cookies['map/places'])
+            if revoked:
+                request(path, 404, revoked[route])
             response, result = request(path, 200, cookies[route])
             assert result == expected and 'no-store' in response.getheader('cache-control')
         print('PASS restored HTTP: seven password gates, five protected media responses')
+        return cookies
     finally:
         if server.poll() is None:
             server.terminate()
@@ -291,7 +297,10 @@ if __name__ == '__main__':
         from vault_checks import exercise
         restored_lab = exercise(lab, sha)
     if args.http:
-        restored_http(restored_lab)
+        previous = restored_http(lab) if args.vault else None
+        restored_http(restored_lab, previous)
+        if previous:
+            print('PASS same backup and same master secret: previous recovery grants rejected')
     negative(lab, sha)
     if args.legacy:
         legacy(args.legacy)

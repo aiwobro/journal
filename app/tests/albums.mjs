@@ -121,7 +121,7 @@ export async function albumTest({base,request,phone,bob,admin,pw,secret,image,bo
   await update({title})
   await hidden(shared);await exchange({action:'invite',key},404)
   await update({visibility:'private'})
-  await request('/api/albums/versions/'+version+'?draft=true',author,'POST',{})
+  await request('/api/albums/versions/'+version+'?draft=true',author,'POST',{},200,{'X-Restore-Base':(await latest()).updatedAt})
   assert.equal((await latest()).visibility,'private')
   await update({visibility:'password'},false,400)
   await update({_status:'draft'})

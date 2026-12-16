@@ -53,6 +53,10 @@ def inventory(root, source=False):
                 scan(item)
                 continue
             info = regular(item)
+            if source and name == '.auth-epoch':
+                require(info[1] == 64 and not item.stat().st_mode & 0o077 and
+                        re.fullmatch(rb'[0-9a-f]{64}', item.read_bytes()), '授权代次文件不安全')
+                continue  # Never replay this installation's signing generation on a restore.
             if source and name in (DB+'-shm', DB+'-wal'):
                 continue  # SQLite reads committed WAL frames. Never attach sidecars to a snapshot.
             require(name == DB or FILES.fullmatch(name), '发现非预期文件，拒绝打包')

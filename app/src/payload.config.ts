@@ -20,6 +20,7 @@ import { letters } from './letters'
 import { newDigest, validDigest, validPassword } from './readingAccess'
 import { filmIDs, formatError, languages } from './structure'
 import { checkRevision, conflictMessage } from './writing'
+import { siteSecret } from './siteSecret'
 import { adminCookies, origin, safeError, validMemberPassword } from './adminAuth'
 import { adminOnly, inlineImageIDs, own, relationshipID, setOwner, signedIn } from './access'
 
@@ -156,10 +157,12 @@ async function checkImages(req: PayloadRequest, author: number, images: Set<numb
 const editionHooks: NonNullable<CollectionConfig['hooks']> = {
     beforeOperation: [({ operation, args, req }) => {
       // Capture the submitted revision before defaults or partial updates are merged.
+      if (operation === 'update' || operation === 'create') req.context.restoringPost = false
       if (operation === 'update') req.context.postBase = args.data?.updatedAt
       if (operation === 'restoreVersion') {
         if (!args.draft) throw new APIError('历史版本只能恢复为草稿，请确认权限后重新发布。', 400)
         req.context.restoringPost = true
+        req.context.postBase = req.headers.get('X-Restore-Base')
       }
     }],
     beforeChange: [checkWriter, setOwner, async ({ req, data, originalDoc, operation, collection }) => {
@@ -175,13 +178,16 @@ const editionHooks: NonNullable<CollectionConfig['hooks']> = {
           throw new APIError('只能另存本人手记为草稿。', 403)
         }
       }
-      if (operation === 'update' && !req.context.restoringPost) {
+      if (operation === 'update') {
         const status = checkRevision(req.context.postBase, originalDoc?.updatedAt)
         if (status !== 200) {
           const message = status === 409 ? conflictMessage : '缺少编辑版本，请保留修改并重新打开编辑页。'
           throw new APIError(message, status, { errors: [{ path: 'updatedAt', message }] })
         }
       }
+      // Payload applies draft=true after beforeChange. Mark it here as well:
+      // a published itinerary restored without its old stops is not a publication.
+      if (req.context.restoringPost) data._status = 'draft'
       // Ignore client-supplied verifiers, including on duplication and historical restore.
       const previous = operation === 'update' ? originalDoc : undefined
       const visibility = req.context.restoringPost ? previous?.visibility :
@@ -394,7 +400,7 @@ const posts: CollectionConfig = {
 }
 
 export default buildConfig({
-  secret,
+  secret: siteSecret(secret, dataDir),
   cookiePrefix: 'shanwai',
   csrf: [origin],
   logger: { options: {

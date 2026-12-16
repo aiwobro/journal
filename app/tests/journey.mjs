@@ -8,6 +8,7 @@ import { createServer } from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
+import { siteSecret } from '../src/siteSecret.ts'
 
 process.umask(0o077)
 const secret = () => randomBytes(32).toString('hex')
@@ -37,8 +38,8 @@ const server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','
 const mem=()=>Math.round(Number(fs.readFileSync('/proc/'+server.pid+'/status','utf8').match(/VmRSS:\s+(\d+)/)[1])/1024)
 let peak=0
 const monitor=setInterval(()=>{if(server.exitCode===null)try{peak=Math.max(peak,mem())}catch{}},120)
-async function request(route, token, method='GET', data, expected=200) {
-  const headers=token?{authorization:'JWT '+token}:{}
+async function request(route, token, method='GET', data, expected=200, extraHeaders={}) {
+  const headers={...token?{authorization:'JWT '+token}:{},...extraHeaders}
   let body=data
   if (data!==undefined && !(data instanceof FormData)) {
     headers['Content-Type']='application/json'
@@ -97,6 +98,10 @@ async function journey() {
   await request('/api/users/'+phone.user.id,phone.token,'PATCH',{role:'admin'},denied)
   await request('/api/users',null,'POST',{email:'extra@example.test',name:'extra',password:secret(),role:'admin'},denied)
   console.log('PASS private registration and roles')
+  if(process.env.SITE_BROWSER==='history'){
+    const {historyTest}=await import('./history.mjs')
+    return historyTest({request,phone,bob})
+  }
   async function addImage(key,alt) {
     const form=new FormData()
     form.append('_payload',JSON.stringify({alt,owner:bob.user.id}))
@@ -295,7 +300,7 @@ async function journey() {
   const { commentTest } = await import('./comments.mjs')
   await commentTest({base,folder,request,phone,bob,admin,pw,content,secret})
   const { likeTest } = await import('./likes.mjs')
-  await likeTest({base,folder,request,phone,bob,admin,content,secret,testSecret:common.PAYLOAD_SECRET})
+  await likeTest({base,folder,request,phone,bob,admin,content,secret,testSecret:siteSecret(common.PAYLOAD_SECRET,folder)})
   const { guestbookTest } = await import('./guestbook.mjs')
   await guestbookTest({base,folder,request,phone,bob,admin,adminPassword,pw})
   const { albumTest } = await import('./albums.mjs')

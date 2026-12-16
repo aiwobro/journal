@@ -76,7 +76,7 @@ export async function mapTest({base,request,phone,bob,admin,pw,content,image,sec
   await edit(raw,{position:{...exact,lat:'0'}},false,400)
   await edit(raw,{position:exact,visibility:'password',newReadingPassword:secret()},false,400)
   await edit(raw,{position:pos,visibility:'private'})
-  await request('/api/places/versions/'+version+'?draft=true',author,'POST',{})
+  await request('/api/places/versions/'+version+'?draft=true',author,'POST',{},200,{'X-Restore-Base':(await latest(raw)).updatedAt})
   const restored=await latest(raw)
   assert.equal(restored.visibility,'private');assert.equal(restored.position.mode,'hidden');assert(!restored.position.confirmation)
   await edit(raw,{position:exact,visibility:'public'},false,400)
@@ -111,7 +111,15 @@ export async function mapTest({base,request,phone,bob,admin,pw,content,image,sec
   }
   await edit(raw,{_status:'draft'})
   await request(url,author,'GET',undefined,404);assert.equal((await atlas()).trips.length,0)
-  await edit(traw,{_status:'draft'});await request(route,author,'GET',undefined,404)
+  const publishedTrip=(await request('/api/trips/versions?where[parent][equals]='+trip.id,author)).docs[0]
+  assert.equal(publishedTrip.version._status,'published')
+  await edit(traw,{_status:'draft',visibility:'private'});await request(route,author,'GET',undefined,404)
+  await request('/api/trips/versions/'+publishedTrip.id+'?draft=true',author,'POST',{},200,{'X-Restore-Base':(await latest(traw)).updatedAt})
+  const safeTrip=await latest(traw)
+  assert.equal(safeTrip.visibility,'private')
+  assert.equal(safeTrip._status,'draft')
+  assert.deepEqual(safeTrip.stops,[])
+  await request(route,author,'GET',undefined,404)
   console.log('PASS trip and place withdrawal, including a stale reference')
 }
 

@@ -96,7 +96,7 @@ export async function timelineTest({base,request,phone,bob,admin,pw,content,imag
   assert(!after.includes(trip.title)&&!after.includes(place.title))
   assert(!(await request(placePath)).includes(m.title))
   await edit(raw,{visibility:'private',links:[]})
-  await request('/api/moments/versions/'+version+'?draft=true',writer,'POST',{})
+  await request('/api/moments/versions/'+version+'?draft=true',writer,'POST',{},200,{'X-Restore-Base':(await latest(raw)).updatedAt})
   const restored=await latest(raw)
   assert.equal(restored.visibility,'private');assert(!restored.listed&&!restored.backlink&&!restored.links.length&&!restored.photos.length)
   assert(!restored.mapReview.approved);assert.equal(restored.dates.display,4)
