@@ -17,8 +17,8 @@ export function ReaderShell({children}:{children:ReactNode}) {
       if(event.defaultPrevented || event.button!==0 || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
       const link=event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
       if(!link || link.target || link.hasAttribute('download') || link.origin!==location.origin ||
-        !link.matches('.bar a,.heading a,.entry,.pill,.source,.back,.portfolio,.pages a,.end a,footer a,.allAlbums,.albumHero a,.trackLink,.filmLink,.storyHead a') ||
-        !/^\/(?:p\/\d+|(?:albums|music|videos)(?:\/\d+)?|guestbook)?$/.test(link.pathname) ||
+        !link.matches('.bar a,.heading a,.entry,.pill,.source,.back,.portfolio,.pages a,.end a,footer a,.allAlbums,.albumHero a,.trackLink,.filmLink,.travelLink,.timeLink,.storyHead a') ||
+        !/^\/(?:p\/\d+|(?:albums|music|videos|timeline)(?:\/\d+)?|map(?:\/(?:places|trips)\/\d+)?|guestbook)?$/.test(link.pathname) ||
         (link.pathname===location.pathname && link.search===location.search && link.hash) ||
         document.querySelector('[data-restricted="true"],main.gate')) return
       rememberListing(link)

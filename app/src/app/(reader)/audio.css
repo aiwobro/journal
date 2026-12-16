@@ -32,7 +32,7 @@ body:has(.musicDock.large){padding-bottom:calc(210px + env(safe-area-inset-botto
 body:has(.musicDock) .toTop{bottom:235px}
 body:has(.viewer[open],.bar .expanded,textarea:focus,input:not([type=range]):focus) .musicDock{visibility:hidden}
 @media(max-width:420px){.trackCard{gap:10px;padding:12px}.trackInfo a{font-size:16px}.musicDock .trackRow img{display:none}}
-@media(min-width:801px) and (max-width:1050px){.bar nav{gap:16px}.bar .indexLink{display:none}}
+@media(min-width:801px) and (max-width:1199px){.bar nav{gap:clamp(9px,1.3vw,16px)}.bar .indexLink{display:none}}
 .audioPlayer{background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:20px 22px 8px;min-width:0;overflow-wrap:anywhere}
 .audioPlayer .trackRow,.audioPlayer .trackTime{display:flex;align-items:center;gap:14px}
 .audioPlayer .trackName,.audioPlayer [role=status]{flex:1;min-width:0}

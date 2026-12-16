@@ -23,7 +23,9 @@ function Preview({photo,alt}:{photo:Picture;alt:string}) {
 export function AlbumField({ path, readOnly }: { path:string; readOnly?:boolean }) {
   const { value, setValue } = useField<Frame[]>({ path })
   const { getDataByPath } = useForm()
-  const { data, hasSavePermission, uploadStatus } = useDocumentInfo()
+  const { data, hasSavePermission, uploadStatus, collectionSlug } = useDocumentInfo()
+  const moment=collectionSlug==='moments'
+  const capacity=moment?12:80
   const { user } = useAuth()
   const owner = relationshipID(data?.owner) ?? user?.id
   const photos = value ?? []
@@ -66,7 +68,7 @@ export function AlbumField({ path, readOnly }: { path:string; readOnly?:boolean 
   // Read live form state for each upload; captions and order can change while a request is in flight.
   function append(id:number) {
     const current = (getDataByPath(path) ?? []) as Frame[]
-    if (current.length >= 80 || current.some(p=>p.id===id)) throw Error()
+    if (current.length >= capacity || current.some(p=>p.id===id)) throw Error()
     setValue([...current, {id}])
   }
   function move(index:number, offset:number) {
@@ -75,16 +77,16 @@ export function AlbumField({ path, readOnly }: { path:string; readOnly?:boolean 
     setValue(next)
   }
   return <fieldset className="albumEdit" disabled={readOnly || !hasSavePermission}>
-    <legend>照片 · {photos.length} / 80</legend>
-    <p>地点和时间仅手填，随相册发布。移除只取消本册引用，不删除文件，也不会收回其他公开页面上的照片。</p>
-    <PhotoQueue insert={append} capacity={80-photos.length}/>
+    <legend>照片 · {photos.length} / {capacity}</legend>
+    <p>{moment?'只随时光展示所选图片和图注，不导入日期、地点。移除不删除原图。':'地点和时间仅手填，随相册发布。移除只取消本册引用，不删除文件，也不会收回其他公开页面上的照片。'}</p>
+    <PhotoQueue insert={append} capacity={capacity-photos.length}/>
     <button type="button" aria-expanded={!!page} onClick={()=>setPage(page ? 0 : 1)}>{page ? '收起图片库' : '从图片库选择'}</button>
     {(error || libraryError) && <button type="button" onClick={()=>refresh(n=>n+1)}>预览读取失败，重试</button>}
     {!!page && <div className="albumLibrary">
       {library.map(p=>{
         const added = photos.some(f=>f.id===p.id)
         return <div key={p.id}><Preview photo={p} alt={p.alt || p.filename}/>
-          <button type="button" disabled={added || photos.length>=80 || uploadStatus==='uploading'} onClick={()=>append(p.id)}>
+          <button type="button" disabled={added || photos.length>=capacity || uploadStatus==='uploading'} onClick={()=>append(p.id)}>
           {added ? '已添加' : '＋ 添加'}</button></div>
       })}
       <div className="albumActions"><button type="button" disabled={page===1} onClick={()=>setPage(page-1)}>上一页</button> {page} <button type="button" disabled={!more} onClick={()=>setPage(page+1)}>下一页</button></div>
@@ -96,14 +98,14 @@ export function AlbumField({ path, readOnly }: { path:string; readOnly?:boolean 
         <div>{image && <Preview photo={image} alt={'照片 '+(i+1)}/>}<strong>{i+1} {photo===cover && '· 封面'}</strong></div>
         <div>
           <label>图注<input value={photo.caption ?? ''} maxLength={160} onChange={e=>change({caption:e.target.value})}/></label>
-          <label>地点<input value={photo.place ?? ''} maxLength={80} onChange={e=>change({place:e.target.value})}/></label>
-          <label>拍摄时间<input type="datetime-local" value={photo.taken ?? ''} onChange={e=>change({taken:e.target.value})}/></label>
+          {!moment&&<><label>地点<input value={photo.place ?? ''} maxLength={80} onChange={e=>change({place:e.target.value})}/></label>
+          <label>拍摄时间<input type="datetime-local" value={photo.taken ?? ''} onChange={e=>change({taken:e.target.value})}/></label></>}
         </div>
         <div className="albumActions">
           <button type="button" disabled={!i} onClick={()=>move(i,-1)}>上移</button>
           <button type="button" disabled={i===photos.length-1} onClick={()=>move(i,1)}>下移</button>
           <button type="button" disabled={photo.cover} onClick={()=>setValue(photos.map(p=>({...p,cover:p===photo})))}>设为封面</button>
-          <button type="button" onClick={()=>{if(confirm('仅从本册移除这张照片和图注？图片库文件会保留。')) setValue(photos.filter(p=>p!==photo))}}>移除</button>
+          <button type="button" onClick={()=>{if(confirm(moment?'仅移除时光配图，保留图片库文件？':'仅从本册移除这张照片和图注？图片库文件会保留。')) setValue(photos.filter(p=>p!==photo))}}>移除</button>
         </div>
       </section>
     })}

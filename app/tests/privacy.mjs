@@ -20,7 +20,7 @@ export async function privacyTest({base,folder,request,phone,bob,admin,pw,image,
       assert(!html.includes(title) && !html.includes(url+'/cover'))
     }
   }
-  const photos=[url+'/cover',url+'/photos/'+boat.id]
+  const photos=[url+'/cover',url+'/cover?thumb=1',url+'/photos/'+boat.id]
   const noPhotos=async(token)=>{for(const route of photos)await request(route,token,'GET',undefined,404)}
   async function exchange(body,status,token,route=url){
     const res=await fetch(base+route+'/unlock',{method:'POST',headers:{'content-type':'application/json',
@@ -140,6 +140,7 @@ export async function privacyTest({base,folder,request,phone,bob,admin,pw,image,
   await enter(password,403)
   await enter(changed,200)
   assert.equal((await fetch(base+target+'/cover',{headers:{cookie:oldVisit}})).status,404)
+  assert.equal((await fetch(base+target+'/cover?thumb=1',{headers:{cookie:oldVisit}})).status,404)
   console.log('PASS historical restoration cannot recover a former password or session')
   for(const suffix of ['','-wal']){
     const bytes=readFileSync(path.join(folder,'site.sqlite'+suffix))

@@ -3,18 +3,24 @@ import path from 'node:path'
 import { getPayload } from 'payload'
 import config, { dataDir } from '@payload-config'
 import { thumbnail } from './thumbnail'
-import { publishedPost } from './published'
+import { publishedCover, publishedPost } from './published'
 import { inlineImageIDs, relationshipID } from './access'
 
 export const missing = () => new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } })
 
-export async function publishedImage(postId: string, inlineId?: string) {
+export async function coverImage(postId: string, small: boolean) {
+  const post = await publishedCover(postId)
+  const id = relationshipID(post?.cover)
+  const owner = relationshipID(post?.owner)
+  return id && owner ? mediaImage(owner, id, small) : missing()
+}
+
+export async function publishedImage(postId: string, inlineId: string) {
   const post = await publishedPost(postId)
   if (!post || post === 'locked') return missing()
-  const id = relationshipID(inlineId ?? post.cover)
+  const id = relationshipID(inlineId)
   const owner = relationshipID(post.owner)
-  if (!id || !owner) return missing()
-  if (inlineId !== undefined && !inlineImageIDs(post.body)?.has(id)) return missing()
+  if (!id || !owner || !inlineImageIDs(post.body)?.has(id)) return missing()
   return mediaImage(owner, id)
 }
 

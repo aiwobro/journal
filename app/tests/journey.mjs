@@ -13,6 +13,7 @@ process.umask(0o077)
 const secret = () => randomBytes(32).toString('hex')
 fs.mkdirSync('.runs', { recursive: true })
 const folder = fs.mkdtempSync(path.resolve('.runs/session-'))
+console.log('Isolated database:',path.basename(folder))
 const common = { ...process.env, NEXT_TELEMETRY_DISABLED:'1', PAYLOAD_TELEMETRY_DISABLED:'true',
   SITE_DATA_DIR: folder, PAYLOAD_SECRET: secret() }
 const adminPassword = secret()
@@ -173,6 +174,14 @@ try{
   changed.root.children.push(uploadNode(unpublished))
   await request(raw+'?draft=true',phone.token,'PATCH',{updatedAt:(await latest()).updatedAt,_status:'draft',title:'未发布修改',category:'travel',cover:null,body:changed})
   assert(bytes.equals(await request(cover)))
+  const previewURL=cover+'?thumb=1'
+  const preview=await fetch(base+previewURL)
+  assert.equal(preview.status,200)
+  assert.match(preview.headers.get('cache-control'),/private, no-store/)
+  const small=Buffer.from(await preview.arrayBuffer())
+  const meta=await sharp(small).metadata()
+  assert.equal(meta.format,'webp')
+  assert(Math.max(meta.width,meta.height)<=720)
   assert((await request('/')).includes(cover))
   await request(raw+'?draft=true',phone.token,'PATCH',{updatedAt:(await latest()).updatedAt,_status:'draft',cover:unpublished.id})
   for (const path of ['/', '/?category=life', '/?category=travel']) {
@@ -200,12 +209,14 @@ try{
   for (const pic of [boat,forest]) await request(photo(pic),null,'GET',undefined,404)
   assert((await request(photo(unpublished))).equals(await request(cover)))
   assert(!bytes.equals(await request(cover)))
+  assert(!small.equals(await request(previewURL)))
   assert(!(await request('/?category=life')).includes(title))
   assert((await request('/?category=travel')).includes(title))
   console.log('PASS republish replaces public images and category')
   await request(raw,admin.token,'PATCH',{updatedAt:(await latest()).updatedAt,_status:'draft',owner:bob.user.id})
   await request(read,null,'GET',undefined,404)
   await request(cover,null,'GET',undefined,404)
+  await request(previewURL,null,'GET',undefined,404)
   for (const pic of [boat,forest,unpublished]) await request(photo(pic),null,'GET',undefined,404)
   assert.equal((await request(raw+'?draft=true&depth=0',admin.token)).owner,author)
   for (const path of ['/', '/?category=life','/?category=travel']) {
@@ -270,6 +281,14 @@ try{
   if(['1','video','api'].includes(process.env.SITE_BROWSER)){
     const {videoTest}=await import('./video.mjs')
     await videoTest({base,folder,request,phone,bob,admin,pw,image,content,secret})
+  }
+  if(['1','map','api'].includes(process.env.SITE_BROWSER)){
+    const {mapTest}=await import('./map.mjs')
+    await mapTest({base,request,phone,bob,admin,pw,content,image,secret})
+  }
+  if(['1','timeline','api'].includes(process.env.SITE_BROWSER)){
+    const {timelineTest}=await import('./timeline.mjs')
+    await timelineTest({base,request,phone,bob,admin,pw,content,image,secret})
   }
   console.log('RSS at end (MiB):',mem())
 }finally{
