@@ -51,6 +51,7 @@ try {
     const begin=performance.now()
     const data=await (await fetch(base+'/timeline/data?page='+page)).json()
     assert.equal(data.years.length,25);assert(!data.years.includes('1800'))
+    assert.deepEqual(data.years,Array.from({length:25},(_,i)=>String(2014-i)))
     assert.equal(data.count,10000)
     assert.equal(data.cards.length,page===834?4:12)
     assert(data.cards.every((c,i)=>c.id<=10000&&(!i||c.date<data.cards[i-1].date||
@@ -59,6 +60,11 @@ try {
   }
   const filtered=await (await fetch(base+'/timeline/data?year=1990&topic=life&order=asc&page=34')).json()
   assert.equal(filtered.count,400)
+  assert.deepEqual(filtered.years,Array.from({length:25},(_,i)=>String(1990+i)))
+  const emptyYear=await (await fetch(base+'/timeline/data?year=1800')).json()
+  assert.deepEqual(emptyYear.years,filtered.years.slice().reverse())
+  assert.equal(emptyYear.count,0)
+  assert.deepEqual(emptyYear.cards,[])
   assert.deepEqual(filtered.cards.map(c=>c.id),[9925,9950,9975,10000])
   const login=await fetch(base+'/admin/login')
   assert.equal(login.headers.get('critical-ch'),'Sec-CH-Prefers-Color-Scheme')

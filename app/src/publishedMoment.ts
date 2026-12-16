@@ -19,20 +19,27 @@ export async function chapter(s:Selection):Promise<Chapter>{
   const filters=(s.topic?' AND topic=?':'')+(s.featured?' AND featured=1':'')
   const order=s.asc?'ASC':'DESC'
   const {rows}=await db.drizzle.$client.execute({
-    sql:`WITH host AS (SELECT min(id) AS id FROM users WHERE role='admin'),
+    // Seek to each successive public year via moments_list, then count its
+    // date range. No GROUP BY sorter over all matching events.
+    sql:`WITH RECURSIVE host AS (SELECT min(id) AS id FROM users WHERE role='admin'),
     writers AS (SELECT id,name FROM users WHERE EXISTS
       (SELECT 1 FROM moments WHERE owner_id=users.id AND ${listed})),
     chosen AS (SELECT CASE WHEN ?='' THEN (SELECT id FROM host)
       ELSE (SELECT id FROM writers WHERE id=?) END AS id),
     visible AS NOT MATERIALIZED (SELECT * FROM moments WHERE owner_id=(SELECT id FROM chosen)
       AND ${listed}${filters}),
+    years(y) AS (
+      SELECT substr(min(date_key),1,4) FROM visible
+      UNION SELECT (SELECT substr(min(date_key),1,4) FROM visible WHERE date_key>=y||'~')
+      FROM years WHERE y IS NOT NULL),
     page AS (SELECT id,title,substr(summary,1,150) AS excerpt,date_key,until_key,approximate,topic,featured,
       json_array_length(photos)>0 AS image FROM visible
       ${s.year?'WHERE date_key>=? AND date_key<?':''}
       ORDER BY date_key ${order},id ${order} LIMIT ? OFFSET ?)
     SELECT 0 AS kind,CASE WHEN id=(SELECT id FROM host) THEN '' ELSE CAST(id AS TEXT) END AS key,
       name AS label,NULL AS summary,NULL AS start,NULL AS finish,NULL AS approx,NULL AS topic,NULL AS featured,NULL AS image FROM writers
-    UNION ALL SELECT 1,substr(date_key,1,4),count(*),NULL,NULL,NULL,NULL,NULL,NULL,NULL FROM visible GROUP BY substr(date_key,1,4)
+    UNION ALL SELECT 1,y,(SELECT count(*) FROM visible WHERE date_key>=y AND date_key<y||'~'),
+      NULL,NULL,NULL,NULL,NULL,NULL,NULL FROM years WHERE y IS NOT NULL
     UNION ALL SELECT 2,id,title,excerpt,date_key,until_key,approximate,topic,featured,image FROM page`,
     args:[s.author,s.author,...s.topic?[s.topic]:[],...s.year?[s.year,s.year+'~']:[],batch,(s.page-1)*batch],
   })
@@ -50,6 +57,7 @@ export async function chapter(s:Selection):Promise<Chapter>{
         image:row.image?path(id)+'cover?thumb=1':undefined})
     }
   }
+  result.years.sort()
   if(!s.asc)result.years.reverse()
   if(!result.authors.some(a=>!a.key))result.authors.unshift({key:'',name:'站主'})
   return result
@@ -100,7 +108,7 @@ async function links(list:Reference[],owner:number,review:unknown){
   }
   const map=list.filter(isMap)
   if(map.length&&review&&typeof review==='object'&&'stamp'in review&&typeof review.stamp==='string'&&'approved'in review&&review.approved){
-    const view=await snapshot(cms.db),stamps=review.stamp.split('.')
+    const view=await snapshot(cms.db,map),stamps=review.stamp.split('.')
     map.forEach((r,i)=>{
       const target=mapTarget(view,r,owner)
       if(target&&stamps[i]===target.stamp)found.set(refKey(r),target.title)
