@@ -22,7 +22,7 @@ import { filmIDs, formatError, languages } from './structure'
 import { checkRevision, conflictMessage } from './writing'
 import { siteSecret } from './siteSecret'
 import { adminCookies, origin, safeError, validMemberPassword } from './adminAuth'
-import { adminOnly, inlineImageIDs, own, relationshipID, setOwner, signedIn } from './access'
+import { adminOnly, postImageIDs, postPhotoLimit, own, relationshipID, setOwner, signedIn } from './access'
 
 const src = path.dirname(fileURLToPath(import.meta.url))
 const secret = process.env.PAYLOAD_SECRET
@@ -224,7 +224,7 @@ const editionHooks: NonNullable<CollectionConfig['hooks']> = {
 const soundtrack: Field = {
   name:'soundtrack', label:'配乐', type:'number', admin:{ components:{ Field:'./AudioField#SoundtrackField' } },
 }
-const checkSoundtrack: CollectionBeforeChangeHook = async ({req,data,originalDoc})=>{
+const checkSoundtrack: CollectionBeforeChangeHook = async ({req,data,originalDoc,operation,collection})=>{
   const value = data.soundtrack===undefined ? originalDoc?.soundtrack : data.soundtrack
   if (value==null || value==='') { data.soundtrack=null; return data }
   const id = relationshipID(value)
@@ -233,7 +233,14 @@ const checkSoundtrack: CollectionBeforeChangeHook = async ({req,data,originalDoc
   if (id!==originalDoc?.soundtrack || data._status==='published') {
     const result = await req.payload.count({collection:'music',req,overrideAccess:false,
       where:{and:[{id:{equals:id}},{owner:{equals:data.owner}},{_status:{equals:'published'}},{visibility:{equals:'public'}}]}})
-    if (result.totalDocs!==1) throw new APIError('请移除失效配乐，或选择该作者已公开发布的音乐。',403)
+    if (result.totalDocs!==1) {
+      // Only a verified conflict copy may salvage the text without the unavailable track.
+      if (collection.slug==='posts' && operation==='create' && req.headers.get('X-Copy-Post')) {
+        data.soundtrack=null
+        return data
+      }
+      throw new APIError('请移除失效配乐，或选择该作者已公开发布的音乐。',403)
+    }
   }
   data.soundtrack=id
   return data
@@ -363,14 +370,9 @@ const posts: CollectionConfig = {
       const error = formatError(data.body)
       if (error) throw new APIError(error, 400)
       const cover = data.cover === undefined ? originalDoc?.cover : data.cover
-      const images = inlineImageIDs(data.body === undefined ? originalDoc?.body : data.body)
-      if (!images) throw new APIError('请先完成正文图片上传', 400)
-      if (cover != null) {
-        const id = relationshipID(cover)
-        if (!id) throw new APIError('请重新选择封面', 400)
-        images.add(id)
-      }
-      if (images.size > 80) throw new APIError('每篇最多使用 80 张不同图片', 400)
+      const images = postImageIDs(data.body === undefined ? originalDoc?.body : data.body, cover)
+      if (!images) throw new APIError('请检查封面并完成正文图片上传', 400)
+      if (images.size > postPhotoLimit) throw new APIError(`每篇最多使用 ${postPhotoLimit} 张不同图片`, 400)
       await checkImages(req, data.owner, images)
       const ids=filmIDs(data.body===undefined?originalDoc?.body:data.body)
       if(!ids)throw new APIError('视频编号有误或超过 12 部。',400)

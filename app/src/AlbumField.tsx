@@ -79,7 +79,8 @@ export function AlbumField({ path, readOnly }: { path:string; readOnly?:boolean 
   return <fieldset className="albumEdit" disabled={readOnly || !hasSavePermission}>
     <legend>照片 · {photos.length} / {capacity}</legend>
     <p>{moment?'只随时光展示所选图片和图注，不导入日期、地点。移除不删除原图。':'地点和时间仅手填，随相册发布。移除只取消本册引用，不删除文件，也不会收回其他公开页面上的照片。'}</p>
-    <PhotoQueue insert={append} capacity={capacity-photos.length}/>
+    <PhotoQueue insert={append} scope={moment ? '每条时光' : '每册'} limit={capacity} left={capacity-photos.length}
+      available={() => capacity - ((getDataByPath(path) ?? []) as Frame[]).length}/>
     <button type="button" aria-expanded={!!page} onClick={()=>setPage(page ? 0 : 1)}>{page ? '收起图片库' : '从图片库选择'}</button>
     {(error || libraryError) && <button type="button" onClick={()=>refresh(n=>n+1)}>预览读取失败，重试</button>}
     {!!page && <div className="albumLibrary">

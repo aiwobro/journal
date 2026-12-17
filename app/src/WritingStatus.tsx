@@ -6,6 +6,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { relationshipID } from './access'
 import { conflictMessage } from './writing'
 
+function copyFields(values: Record<string, unknown>) {
+  return {
+    title: values.title, body: values.body, category: values.category,
+    cover: relationshipID(values.cover), soundtrack: relationshipID(values.soundtrack),
+  }
+}
+
 export function WritingStatus() {
   const { id } = useDocumentInfo()
   return <><LeaveWithoutSaving /><SaveNotice key={id} /></>
@@ -28,9 +35,10 @@ function SaveNotice() {
   const [failed, setFailed] = useState(false)
   const category = useFormFields(([fields]) => fields.category?.value)
   const cover = useFormFields(([fields]) => fields.cover?.value)
-  const [savedCopy, setCopy] = useState<{ id: number; snapshot: string }>()
-  const snapshot = conflict ? JSON.stringify([title, body, category, relationshipID(cover)]) : ''
-  const copy = savedCopy?.snapshot === snapshot ? savedCopy.id : null
+  const soundtrack = useFormFields(([fields]) => fields.soundtrack?.value)
+  const [savedCopy, setCopy] = useState<{ id: number; snapshot: string; missingTrack: boolean }>()
+  const snapshot = conflict ? JSON.stringify(copyFields({title, body, category, cover, soundtrack})) : ''
+  const copy = savedCopy?.snapshot === snapshot
   const isOwner = collectionSlug === 'posts' && relationshipID(data?.owner) === user?.id
   const [copying, setCopying] = useState(false)
   const busy = foreground || background || retrying || uploadStatus === 'uploading'
@@ -80,33 +88,37 @@ function SaveNotice() {
     if (!modified || !id || busy || offline || conflict || issue || tried.current) return
     const timer = setTimeout(() => void retry(), 4500)
     return () => clearTimeout(timer)
-  }, [modified, id, busy, offline, conflict, issue, title, body, cover, category, retry])
+  }, [modified, id, busy, offline, conflict, issue, title, body, cover, category, soundtrack, retry])
 
   async function saveCopy() {
     if (copying || copy || offline || busy) return
     setCopying(true)
-    const values = getData()
     try {
+      const values = copyFields(getData())
+      const submitted = JSON.stringify(values)
       const res = await fetch('/api/posts?draft=true&depth=0', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Writer': String(user?.id), 'X-Copy-Post': String(id) },
         body: JSON.stringify({
-          title: ('副本 · ' + (values.title || '未命名手记')).slice(0,160),
-          body: values.body, visibility: 'private', category: values.category, cover: relationshipID(values.cover), _status: 'draft',
+          ...values, title: ('副本 · ' + (values.title || '未命名手记')).slice(0,160),
+          visibility: 'private', _status: 'draft',
         }),
       })
       if (!res.ok) throw new Error()
-      setCopy({ id: (await res.json()).doc.id, snapshot })
+      const { doc } = await res.json()
+      setCopy({ id: doc.id, snapshot: submitted, missingTrack: !!values.soundtrack && doc.soundtrack !== values.soundtrack })
     } catch { toast.error('副本保存未确认，请保留本页并查看手记列表。') }
     finally { setCopying(false) }
   }
 
   if (conflict) return <div role="alert" className="writing-notice">
     <strong>发现更新，未覆盖新版</strong>
-    <span>{copy ? '修改已另存。请打开副本继续写作。' : isOwner ?
+    <span>{copy ? (savedCopy.missingTrack ? '正文已另存。' : '修改已另存。请打开副本继续写作。') :
+      savedCopy ? '另存后又有修改，尚未保存。请再次另存。' : isOwner ?
       '当前修改仍在本页。请先保留副本，再对照新版。' : '请先复制本页修改，再对照作者的新版。'}</span>
+    {savedCopy?.missingTrack && <span>配乐已失效，未写入副本，请打开副本重新选择。</span>}
     {!copy && isOwner &&
       <button type="button" disabled={copying || busy || offline} onClick={saveCopy}>另存为新草稿</button>}
-    {copy && <a href={'/admin/collections/posts/' + copy} target="_blank" rel="noopener">打开已保存的副本</a>}
+    {savedCopy && <a href={'/admin/collections/posts/' + savedCopy.id} target="_blank" rel="noopener">打开已保存的副本</a>}
     <a href={'/admin/collections/' + collectionSlug + '/' + id} target="_blank" rel="noopener">查看新版</a>
   </div>
   if (offline || retrying || (failed && modified)) return <div className="writing-notice" role="status">

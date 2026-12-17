@@ -3,7 +3,7 @@ import {spawnSync} from 'node:child_process'
 import fs from 'node:fs'
 import {createRequire} from 'node:module'
 
-function audio(folder,kind) {
+export function audio(folder,kind) {
   const target=folder+'/sound.'+kind
   const result=spawnSync('ffmpeg',['-v','error','-nostdin','-threads','1','-filter_threads','1','-f','lavfi',
     '-i','sine=frequency=330:duration=75','-map_metadata','-1','-metadata','title=SecretSoundTag','-metadata','artist=PrivateArtist',

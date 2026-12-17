@@ -261,8 +261,15 @@ async function journey() {
   assert.equal((await latest()).title,race.find(r=>r.doc).doc.title)
   console.log('PASS concurrent edits: one winner, stale publish and unpublish rejected')
   if (['1','sync'].includes(process.env.SITE_BROWSER)) {
+    const { audio }=await import('./music.mjs')
+    fs.mkdirSync(folder+'/sync')
+    const clip=await fetch(base+'/studio-audio',{method:'POST',headers:{authorization:'JWT '+phone.token,origin:base,
+      'content-type':'application/octet-stream','x-audio-format':'mp3','x-writer':String(author)},body:audio(folder+'/sync','mp3')})
+    assert.equal(clip.status,201)
+    const {doc:track}=await request('/api/music?depth=0',phone.token,'POST',
+      {title:'同步试音',sourceKey:(await clip.json()).key,visibility:'public',_status:'published'},201)
     const fresh=await request('/api/posts?draft=true',phone.token,'POST',
-      {title:'周末，在山里走走',body:content('沿着山路上行，风吹过树梢。'),category:'life',_status:'draft'},201)
+      {title:'周末，在山里走走',body:content('沿着山路上行，风吹过树梢。'),category:'life',soundtrack:track.id,_status:'draft'},201)
     const { syncTest }=await import('./sync.mjs')
     const route='/api/posts/'+fresh.doc.id
     const current=()=>request(route+'?draft=true&depth=0',laptop.token)
@@ -274,10 +281,31 @@ async function journey() {
       body:JSON.stringify({title:'无权另存',_status:'draft',body:content('拒绝跨作者副本')}),
     })
     assert.equal(otherCopy.status,403)
-    const copyID=await syncTest({base,folder,id:fresh.doc.id,password:pw,current,laptopEdit})
+    const withdrawTrack=()=>request('/api/music/'+track.id,phone.token,'PATCH',{updatedAt:track.updatedAt,_status:'draft'})
+    const fullDraft=async()=>{
+      const tiny=await sharp({create:{width:8,height:8,channels:3,background:'#889999'}}).png().toBuffer()
+      const body=content('测试封面去重和上传限制')
+      body.root.children.push(uploadNode(image))
+      for(let i=0;i<76;i++){
+        const form=new FormData()
+        form.append('_payload','{}')
+        form.append('file',new Blob([tiny],{type:'image/png'}),'frame-'+i+'.png')
+        body.root.children.push(uploadNode((await request('/api/media',phone.token,'POST',form,201)).doc))
+      }
+      const {doc}=await request('/api/posts?draft=true&depth=0',phone.token,'POST',
+        {title:'多图手记',body,cover:image.id,_status:'draft'},201)
+      const readFull=()=>request('/api/posts/'+doc.id+'?draft=true&depth=0',phone.token)
+      return {fullID:doc.id,readFull}
+    }
+    const copyID=await syncTest({base,folder,id:fresh.doc.id,password:pw,current,laptopEdit,track,withdrawTrack,fullDraft})
     const copy=await request('/api/posts/'+copyID+'?draft=true&depth=0',phone.token)
     assert.equal(copy.title,'副本 · 手机上还没写完')
     assert.equal(copy.owner,author)
+    assert.equal(copy.soundtrack,track.id)
+    assert.equal(copy.visibility,'private')
+    assert.equal(copy._status,'draft')
+    assert.equal(copy.commentsEnabled,false)
+    assert.equal(copy.likesEnabled,false)
     assert.equal(copy.body.root.children.filter(n=>n.type==='upload').length,4)
     const original=await current()
     assert.equal(original.title,'电脑保存的版本')
