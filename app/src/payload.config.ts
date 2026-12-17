@@ -479,6 +479,7 @@ export default buildConfig({
   }),
   admin: {
     user: 'users', avatar: 'default', dateFormat: 'yyyy-MM-dd HH:mm',
+    components: { beforeDashboard: ['./StoragePanel#StoragePanel'] },
     importMap: { baseDir: src }, meta: { titleSuffix: ' · 山外手记' },
   },
   i18n: { supportedLanguages: { zh }, fallbackLanguage: 'zh' },

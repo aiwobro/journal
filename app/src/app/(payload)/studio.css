@@ -89,3 +89,15 @@
 .travelEdit button{margin:4px 6px 4px 0;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
 .travelEdit button:disabled{opacity:.45}
 .travelEdit [role=alert]{padding:12px;border-left:3px solid #ce7337}
+
+.storage-panel { margin:0 0 1.5rem; padding:0 1rem; border:1px solid var(--theme-elevation-200); border-radius:10px; overflow-wrap:anywhere; line-height:1.6 }
+.storage-panel summary { cursor:pointer; padding:12px 0; font-weight:600 }
+.storage-panel p { margin:.6rem 0 }
+.storage-panel button,.storage-panel select { background:var(--theme-bg); color:inherit; font:inherit; border:1px solid var(--theme-elevation-250); border-radius:7px; padding:8px; min-height:44px; max-width:100%; cursor:pointer; margin-bottom:8px }
+.storage-panel button:disabled { opacity:.55; cursor:default }
+.storage-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:10px }
+.storage-grid > div { padding:12px; background:var(--theme-elevation-50); border-radius:8px }
+.storage-grid strong { display:block; font-size:1.16em }
+.storage-item,.storage-panel details { padding:8px 0; border-top:1px solid var(--theme-elevation-150) }
+.storage-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px }
+.storage-warning { border-left:4px solid var(--theme-warning-500); padding-left:10px; font-weight:600 }

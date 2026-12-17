@@ -146,6 +146,10 @@ async function journey() {
       content('等太阳越过山脊，我们沿着湖边的小路走回去。').root.children[0])
     return result
   }
+  if (process.env.SITE_BROWSER==='inventory') {
+    const { inventoryTest } = await import('./inventory.mjs')
+    return inventoryTest({base,folder,request,phone,bob,admin,image,boat,forest,unpublished,storyBody})
+  }
   if (process.env.SITE_BROWSER==='local') {
     const { localDraftTest }=await import('./local-drafts.mjs')
     return localDraftTest({base,request,phone,bob,admin,image,storyBody})
