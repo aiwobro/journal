@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { own, relationshipID, setOwner, inlineImageIDs } from '../src/access.ts'
+import { own, relationshipID, setOwner, inlineImageIDs, postImageIDs, postPhotoLimit } from '../src/access.ts'
 
 test('only positive integer IDs and populated relationship IDs', () => {
   assert.equal(relationshipID({id: 9}), 9)
@@ -20,6 +20,21 @@ test('extract only inline image references, including populated values and neste
   assert.equal(inlineImageIDs(root([inline({url:'/guess'})])),null)
   assert.equal(inlineImageIDs(root([inline('') ])),null)
   assert.deepEqual([...inlineImageIDs(undefined)],[])
+})
+
+test('post quota counts distinct cover and inline IDs, including removals and unfinished uploads', () => {
+  const children = Array.from({length:77}, (_,i)=>({type:'upload',relationTo:'media',value:i+1}))
+  const body = {root:{type:'root',children}}
+  const slots = cover => postPhotoLimit - postImageIDs(body,cover).size
+  assert.equal(slots({id:1}),3)
+  assert.equal(slots(78),2)
+  children.push(children[0])
+  assert.equal(slots('1'),3)
+  children.splice(1,1)
+  assert.equal(slots(1),4)
+  assert.equal(postImageIDs(body,{}),null)
+  children.push({type:'upload',relationTo:'media'})
+  assert.equal(postImageIDs(body,null),null)
 })
 
 test('anonymous, author and admin reads, including the version collection', () => {

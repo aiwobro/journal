@@ -8,6 +8,7 @@ import { createServer } from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
+import { siteSecret } from '../src/siteSecret.ts'
 
 process.umask(0o077)
 const secret = () => randomBytes(32).toString('hex')
@@ -29,14 +30,16 @@ await once(portPicker,'listening')
 const port=portPicker.address().port
 await new Promise(resolve=>portPicker.close(resolve))
 const base='http://127.0.0.1:'+port
+// Simulate a fixed HTTPS origin at the application boundary; transport stays loopback.
+const adminOrigin=process.env.SITE_BROWSER==='auth'?'https://admin.example.test':base
 const server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p',String(port)],{
-  env:{...common,NODE_ENV:'production'},stdio:['ignore','inherit','inherit'],
+  env:{...common,NODE_ENV:'production',SITE_ADMIN_ORIGIN:adminOrigin},stdio:['ignore','inherit','inherit'],
 })
 const mem=()=>Math.round(Number(fs.readFileSync('/proc/'+server.pid+'/status','utf8').match(/VmRSS:\s+(\d+)/)[1])/1024)
 let peak=0
 const monitor=setInterval(()=>{if(server.exitCode===null)try{peak=Math.max(peak,mem())}catch{}},120)
-async function request(route, token, method='GET', data, expected=200) {
-  const headers=token?{authorization:'JWT '+token}:{}
+async function request(route, token, method='GET', data, expected=200, extraHeaders={}) {
+  const headers={...token?{authorization:'JWT '+token}:{},...extraHeaders}
   let body=data
   if (data!==undefined && !(data instanceof FormData)) {
     headers['Content-Type']='application/json'
@@ -52,7 +55,17 @@ async function request(route, token, method='GET', data, expected=200) {
   return out
 }
 const denied=[401,403,404]
-const login=(email,password)=>request('/api/users/login',null,'POST',{email,password})
+// Only the test process reads HttpOnly cookies to exercise existing JWT API clients.
+async function login(email,password) {
+  const res=await fetch(base+'/api/users/login',{method:'POST',headers:{origin:adminOrigin,'content-type':'application/json'},
+    body:JSON.stringify({email,password})})
+  assert.equal(res.status,200,'member login')
+  const result=await res.json()
+  assert(!('token' in result))
+  const token=res.headers.get('set-cookie')?.match(/^shanwai-token=([^;]+)/)?.[1]
+  assert(token)
+  return {...result,token}
+}
 const content=text=>({root:{type:'root',version:1,direction:null,format:'',indent:0,children:[
   {type:'paragraph',version:1,direction:null,format:'',indent:0,children:[{type:'text',text,version:1,detail:0,format:0,mode:'normal',style:''}]}
 ]}})
@@ -63,6 +76,18 @@ try{
   }
   assert((await request('/')).includes('还没有公开的手记。'))
   console.log('RSS after first read (MiB):',mem())
+  if(process.env.SITE_BROWSER==='auth'){
+    const {authTest}=await import('./admin-auth.mjs')
+    await authTest({base,adminOrigin,folder,request,login,adminPassword,secret})
+  }else await journey()
+  console.log('RSS at end (MiB):',mem())
+}finally{
+  clearInterval(monitor)
+  console.log('Peak server RSS sampled (MiB):',server.exitCode===null ? Math.max(peak,mem()) : peak)
+  if(server.exitCode===null){server.kill('SIGTERM');await once(server,'exit')}
+}
+
+async function journey() {
   const admin=await login('admin@example.test',adminPassword)
   const pw=secret()
   for(const name of ['alice','bob']){
@@ -73,6 +98,10 @@ try{
   await request('/api/users/'+phone.user.id,phone.token,'PATCH',{role:'admin'},denied)
   await request('/api/users',null,'POST',{email:'extra@example.test',name:'extra',password:secret(),role:'admin'},denied)
   console.log('PASS private registration and roles')
+  if(process.env.SITE_BROWSER==='history'){
+    const {historyTest}=await import('./history.mjs')
+    return historyTest({request,phone,bob})
+  }
   async function addImage(key,alt) {
     const form=new FormData()
     form.append('_payload',JSON.stringify({alt,owner:bob.user.id}))
@@ -232,8 +261,15 @@ try{
   assert.equal((await latest()).title,race.find(r=>r.doc).doc.title)
   console.log('PASS concurrent edits: one winner, stale publish and unpublish rejected')
   if (['1','sync'].includes(process.env.SITE_BROWSER)) {
+    const { audio }=await import('./music.mjs')
+    fs.mkdirSync(folder+'/sync')
+    const clip=await fetch(base+'/studio-audio',{method:'POST',headers:{authorization:'JWT '+phone.token,origin:base,
+      'content-type':'application/octet-stream','x-audio-format':'mp3','x-writer':String(author)},body:audio(folder+'/sync','mp3')})
+    assert.equal(clip.status,201)
+    const {doc:track}=await request('/api/music?depth=0',phone.token,'POST',
+      {title:'同步试音',sourceKey:(await clip.json()).key,visibility:'public',_status:'published'},201)
     const fresh=await request('/api/posts?draft=true',phone.token,'POST',
-      {title:'周末，在山里走走',body:content('沿着山路上行，风吹过树梢。'),category:'life',_status:'draft'},201)
+      {title:'周末，在山里走走',body:content('沿着山路上行，风吹过树梢。'),category:'life',soundtrack:track.id,_status:'draft'},201)
     const { syncTest }=await import('./sync.mjs')
     const route='/api/posts/'+fresh.doc.id
     const current=()=>request(route+'?draft=true&depth=0',laptop.token)
@@ -245,10 +281,31 @@ try{
       body:JSON.stringify({title:'无权另存',_status:'draft',body:content('拒绝跨作者副本')}),
     })
     assert.equal(otherCopy.status,403)
-    const copyID=await syncTest({base,folder,id:fresh.doc.id,password:pw,current,laptopEdit})
+    const withdrawTrack=()=>request('/api/music/'+track.id,phone.token,'PATCH',{updatedAt:track.updatedAt,_status:'draft'})
+    const fullDraft=async()=>{
+      const tiny=await sharp({create:{width:8,height:8,channels:3,background:'#889999'}}).png().toBuffer()
+      const body=content('测试封面去重和上传限制')
+      body.root.children.push(uploadNode(image))
+      for(let i=0;i<76;i++){
+        const form=new FormData()
+        form.append('_payload','{}')
+        form.append('file',new Blob([tiny],{type:'image/png'}),'frame-'+i+'.png')
+        body.root.children.push(uploadNode((await request('/api/media',phone.token,'POST',form,201)).doc))
+      }
+      const {doc}=await request('/api/posts?draft=true&depth=0',phone.token,'POST',
+        {title:'多图手记',body,cover:image.id,_status:'draft'},201)
+      const readFull=()=>request('/api/posts/'+doc.id+'?draft=true&depth=0',phone.token)
+      return {fullID:doc.id,readFull}
+    }
+    const copyID=await syncTest({base,folder,id:fresh.doc.id,password:pw,current,laptopEdit,track,withdrawTrack,fullDraft})
     const copy=await request('/api/posts/'+copyID+'?draft=true&depth=0',phone.token)
     assert.equal(copy.title,'副本 · 手机上还没写完')
     assert.equal(copy.owner,author)
+    assert.equal(copy.soundtrack,track.id)
+    assert.equal(copy.visibility,'private')
+    assert.equal(copy._status,'draft')
+    assert.equal(copy.commentsEnabled,false)
+    assert.equal(copy.likesEnabled,false)
     assert.equal(copy.body.root.children.filter(n=>n.type==='upload').length,4)
     const original=await current()
     assert.equal(original.title,'电脑保存的版本')
@@ -271,7 +328,7 @@ try{
   const { commentTest } = await import('./comments.mjs')
   await commentTest({base,folder,request,phone,bob,admin,pw,content,secret})
   const { likeTest } = await import('./likes.mjs')
-  await likeTest({base,folder,request,phone,bob,admin,content,secret,testSecret:common.PAYLOAD_SECRET})
+  await likeTest({base,folder,request,phone,bob,admin,content,secret,testSecret:siteSecret(common.PAYLOAD_SECRET,folder)})
   const { guestbookTest } = await import('./guestbook.mjs')
   await guestbookTest({base,folder,request,phone,bob,admin,adminPassword,pw})
   const { albumTest } = await import('./albums.mjs')
@@ -290,9 +347,4 @@ try{
     const {timelineTest}=await import('./timeline.mjs')
     await timelineTest({base,request,phone,bob,admin,pw,content,image,secret})
   }
-  console.log('RSS at end (MiB):',mem())
-}finally{
-  clearInterval(monitor)
-  console.log('Peak server RSS sampled (MiB):',server.exitCode===null ? Math.max(peak,mem()) : peak)
-  if(server.exitCode===null){server.kill('SIGTERM');await once(server,'exit')}
 }

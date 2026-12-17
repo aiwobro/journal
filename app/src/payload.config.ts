@@ -20,7 +20,9 @@ import { letters } from './letters'
 import { newDigest, validDigest, validPassword } from './readingAccess'
 import { filmIDs, formatError, languages } from './structure'
 import { checkRevision, conflictMessage } from './writing'
-import { adminOnly, inlineImageIDs, own, relationshipID, setOwner, signedIn } from './access'
+import { siteSecret } from './siteSecret'
+import { adminCookies, origin, safeError, validMemberPassword } from './adminAuth'
+import { adminOnly, postImageIDs, postPhotoLimit, own, relationshipID, setOwner, signedIn } from './access'
 
 const src = path.dirname(fileURLToPath(import.meta.url))
 const secret = process.env.PAYLOAD_SECRET
@@ -34,19 +36,46 @@ const users: CollectionConfig = {
   slug: 'users',
   labels: { singular: '成员', plural: '成员' },
   admin: { useAsTitle: 'name', hideAPIURL: true, defaultColumns: ['name', 'role', 'email'] },
-  auth: { maxLoginAttempts: 5, lockTime: 600000, tokenExpiration: 28800 },
+  auth: {
+    maxLoginAttempts: 5, lockTime: 600000, tokenExpiration: 28800,
+    useSessions: true, cookies: adminCookies, removeTokenFromResponses: true,
+  },
   access: {
-    admin: ({ req }) => Boolean(req.user),
+    admin: ({ req }) => req.user?.role === 'admin' || req.user?.role === 'author',
+    unlock: adminOnly,
     read: own('id'), create: adminOnly, update: adminOnly, delete: () => false,
   },
   hooks: {
-    beforeChange: [({ operation, req, context, data }) => {
-      // The built-in first-user endpoint can otherwise skip collection access.
-      if (operation === 'create' && req.user?.role !== 'admin' &&
-          !(req.payloadAPI === 'local' && context.provision === true)) {
-        throw new APIError('仅站主可以添加成员', 403)
+    beforeOperation: [({ operation }) => {
+      if (operation === 'forgotPassword' || operation === 'resetPassword') {
+        throw new APIError('未开放邮件找回，请联系管理员。', 403)
+      }
+    }],
+    beforeChange: [({ operation, req, context, data, originalDoc }) => {
+      // Also guard first-user registration and Local API calls bypassing collection access.
+      const provision = operation === 'create' && req.payloadAPI === 'local' && context.provision === true
+      if (!provision && req.user?.role !== 'admin') throw new APIError('仅管理员可以管理成员', 403)
+      if ((operation === 'create' || data.password) && !validMemberPassword(data.password)) {
+        throw new APIError('成员密码需 16～128 位，首尾空白不计入最低长度。', 400)
+      }
+      if (operation === 'create') {
+        data.sessions = []
+      } else {
+        const self = req.user?.id === originalDoc.id
+        const roleChanged = data.role !== undefined && data.role !== originalDoc.role
+        if (self && roleChanged) throw new APIError('不能修改自己的角色。', 403)
+        if (roleChanged || (data.email !== undefined && data.email !== originalDoc.email) || data.password) {
+          data.sessions = []
+          // Payload otherwise preserves the current session when changing one's own password.
+          if (self && req.user && '_sid' in req.user) delete req.user._sid
+        }
       }
       return data
+    }],
+    afterRead: [({ doc, overrideAccess }) => {
+      // Internal JWT validation needs the session list; client projections never do.
+      if (!overrideAccess) delete doc.sessions
+      return doc
     }],
   },
   fields: [
@@ -128,10 +157,12 @@ async function checkImages(req: PayloadRequest, author: number, images: Set<numb
 const editionHooks: NonNullable<CollectionConfig['hooks']> = {
     beforeOperation: [({ operation, args, req }) => {
       // Capture the submitted revision before defaults or partial updates are merged.
+      if (operation === 'update' || operation === 'create') req.context.restoringPost = false
       if (operation === 'update') req.context.postBase = args.data?.updatedAt
       if (operation === 'restoreVersion') {
         if (!args.draft) throw new APIError('历史版本只能恢复为草稿，请确认权限后重新发布。', 400)
         req.context.restoringPost = true
+        req.context.postBase = req.headers.get('X-Restore-Base')
       }
     }],
     beforeChange: [checkWriter, setOwner, async ({ req, data, originalDoc, operation, collection }) => {
@@ -147,13 +178,16 @@ const editionHooks: NonNullable<CollectionConfig['hooks']> = {
           throw new APIError('只能另存本人手记为草稿。', 403)
         }
       }
-      if (operation === 'update' && !req.context.restoringPost) {
+      if (operation === 'update') {
         const status = checkRevision(req.context.postBase, originalDoc?.updatedAt)
         if (status !== 200) {
           const message = status === 409 ? conflictMessage : '缺少编辑版本，请保留修改并重新打开编辑页。'
           throw new APIError(message, status, { errors: [{ path: 'updatedAt', message }] })
         }
       }
+      // Payload applies draft=true after beforeChange. Mark it here as well:
+      // a published itinerary restored without its old stops is not a publication.
+      if (req.context.restoringPost) data._status = 'draft'
       // Ignore client-supplied verifiers, including on duplication and historical restore.
       const previous = operation === 'update' ? originalDoc : undefined
       const visibility = req.context.restoringPost ? previous?.visibility :
@@ -190,7 +224,7 @@ const editionHooks: NonNullable<CollectionConfig['hooks']> = {
 const soundtrack: Field = {
   name:'soundtrack', label:'配乐', type:'number', admin:{ components:{ Field:'./AudioField#SoundtrackField' } },
 }
-const checkSoundtrack: CollectionBeforeChangeHook = async ({req,data,originalDoc})=>{
+const checkSoundtrack: CollectionBeforeChangeHook = async ({req,data,originalDoc,operation,collection})=>{
   const value = data.soundtrack===undefined ? originalDoc?.soundtrack : data.soundtrack
   if (value==null || value==='') { data.soundtrack=null; return data }
   const id = relationshipID(value)
@@ -199,7 +233,14 @@ const checkSoundtrack: CollectionBeforeChangeHook = async ({req,data,originalDoc
   if (id!==originalDoc?.soundtrack || data._status==='published') {
     const result = await req.payload.count({collection:'music',req,overrideAccess:false,
       where:{and:[{id:{equals:id}},{owner:{equals:data.owner}},{_status:{equals:'published'}},{visibility:{equals:'public'}}]}})
-    if (result.totalDocs!==1) throw new APIError('请移除失效配乐，或选择该作者已公开发布的音乐。',403)
+    if (result.totalDocs!==1) {
+      // Only a verified conflict copy may salvage the text without the unavailable track.
+      if (collection.slug==='posts' && operation==='create' && req.headers.get('X-Copy-Post')) {
+        data.soundtrack=null
+        return data
+      }
+      throw new APIError('请移除失效配乐，或选择该作者已公开发布的音乐。',403)
+    }
   }
   data.soundtrack=id
   return data
@@ -329,14 +370,9 @@ const posts: CollectionConfig = {
       const error = formatError(data.body)
       if (error) throw new APIError(error, 400)
       const cover = data.cover === undefined ? originalDoc?.cover : data.cover
-      const images = inlineImageIDs(data.body === undefined ? originalDoc?.body : data.body)
-      if (!images) throw new APIError('请先完成正文图片上传', 400)
-      if (cover != null) {
-        const id = relationshipID(cover)
-        if (!id) throw new APIError('请重新选择封面', 400)
-        images.add(id)
-      }
-      if (images.size > 80) throw new APIError('每篇最多使用 80 张不同图片', 400)
+      const images = postImageIDs(data.body === undefined ? originalDoc?.body : data.body, cover)
+      if (!images) throw new APIError('请检查封面并完成正文图片上传', 400)
+      if (images.size > postPhotoLimit) throw new APIError(`每篇最多使用 ${postPhotoLimit} 张不同图片`, 400)
       await checkImages(req, data.owner, images)
       const ids=filmIDs(data.body===undefined?originalDoc?.body:data.body)
       if(!ids)throw new APIError('视频编号有误或超过 12 部。',400)
@@ -366,8 +402,30 @@ const posts: CollectionConfig = {
 }
 
 export default buildConfig({
-  secret,
+  secret: siteSecret(secret, dataDir),
   cookiePrefix: 'shanwai',
+  csrf: [origin],
+  logger: { options: {
+    hooks: {
+      logMethod(args, method) {
+        // Pino copies err.message to msg *before* applying field serializers.
+        const [entry] = args
+        if (entry instanceof Error || (entry && typeof entry === 'object' && 'err' in entry)) {
+          method.call(this, { err: safeError(entry instanceof Error ? entry : entry.err) }, '后台请求错误')
+          return
+        }
+        method.apply(this, args)
+      },
+    },
+    redact: {
+      paths: ['password', 'token', 'email', 'req', 'headers', 'user', 'data', 'body'], remove: true,
+    },
+  } },
+  // Never fall back to the console mail adapter (reset links contain credentials).
+  email: () => ({
+    name: 'disabled', defaultFromAddress: 'disabled@example.invalid', defaultFromName: '山外手记',
+    sendEmail: async () => { throw new Error('邮件发送未启用') },
+  }),
   admin: {
     user: 'users', avatar: 'default', dateFormat: 'yyyy-MM-dd HH:mm',
     importMap: { baseDir: src }, meta: { titleSuffix: ' · 山外手记' },

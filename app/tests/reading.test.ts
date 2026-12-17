@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { siteSecret } from '../src/siteSecret.ts'
 import { newDigest, matches, validPassword, granted, issue, invitation, acceptsInvite, lifetime, attemptBudget } from '../src/readingAccess.ts'
 
 const secret = randomBytes(36).toString('hex')
@@ -35,12 +37,29 @@ test('visit expiry, purpose, edition and key separation', () => {
   }
 })
 
-test('video, music, article and album grants are never interchangeable even with identical IDs and timestamps',()=>{
-  const resources=[{...post,resource:'video' as const},{...post,resource:'music' as const},{...post,resource:'album' as const},post]
+const resources = (['post','album','music','video','places','trips','moment'] as const).map(resource=>({...post,resource}))
+
+test('all seven resource grants are distinct even with identical IDs and timestamps',()=>{
   for(const from of resources) for(const to of resources) {
     assert.equal(acceptsInvite(to,invitation(from,secret),secret),from===to)
     assert.equal(granted(to,issue(from,secret),secret),from===to)
   }
+})
+
+test('same master and edition: restart preserves grants; independent restore rejects links and cookies',()=>{
+  mkdirSync('.runs',{recursive:true})
+  const first=mkdtempSync('.runs/epoch-first-'), second=mkdtempSync('.runs/epoch-next-')
+  const key=siteSecret(secret,first), next=siteSecret(secret,second)
+  assert(siteSecret(secret,first)===key && key!==next)
+  for(const resource of resources) {
+    const cookie=issue(resource,key), share=invitation(resource,key)
+    assert(granted(resource,cookie,key) && acceptsInvite(resource,share,key))
+    assert(!granted(resource,cookie,next) && !acceptsInvite(resource,share,next))
+    assert(!granted({...resource,updatedAt:'later'},cookie,key))
+    assert(!acceptsInvite({...resource,updatedAt:'later'},share,key))
+  }
+  writeFileSync(second+'/.auth-epoch','invalid')
+  assert.throws(()=>siteSecret(secret,second))
 })
 
 test('password attempt windows have per-article and process ceilings', () => {

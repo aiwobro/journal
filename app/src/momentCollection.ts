@@ -48,7 +48,7 @@ function validate(checkImages:ImageCheck):CollectionBeforeChangeHook{
     const review=field('mapReview',{})
     data.mapReview={}
     if(travel.length){
-      const atlas=await snapshot(req.payload.db)
+      const atlas=await snapshot(req.payload.db,travel)
       const stamps=travel.map(r=>mapTarget(atlas,r,data.owner)?.stamp)
       const stamp=stamps.every(Boolean)?stamps.join('.'):''
       const expected=linkConsent(previous.id,data.visibility,data.listed,data.backlink,dates,refs,stamp)

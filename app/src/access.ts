@@ -28,6 +28,15 @@ export function inlineImageIDs(body: unknown): Set<number> | null {
   return ids
 }
 
+export const postPhotoLimit = 80
+
+export function postImageIDs(body: unknown, cover: unknown): Set<number> | null {
+  const ids = inlineImageIDs(body)
+  if (!ids || cover == null) return ids
+  const id = relationshipID(cover)
+  return id ? ids.add(id) : null
+}
+
 export const adminOnly: Access = ({ req }) => req.user?.role === 'admin'
 export const signedIn: Access = ({ req }) => Boolean(req.user)
 export const own = (field = 'owner'): Access => ({ req }): Where | boolean => {

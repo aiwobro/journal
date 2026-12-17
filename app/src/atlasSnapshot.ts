@@ -17,24 +17,37 @@ function parse(value:unknown){
 }
 // Read published tables, never the newest draft. Both kinds come from one
 // SQLite statement. Filter entire itineraries BEFORE computing counts or paths.
-export async function snapshot(db:Payload["db"]){
-  const {rows}=await db.drizzle.$client.execute(`
+export async function snapshot(db:Payload["db"],refs?:Reference[]){
+  // Timeline links need titles and revision stamps, not album covers. Narrow
+  // only AFTER the global map limits; include every stop of a selected trip.
+  const ids=(kind:'places'|'trips')=>refs?.filter(r=>r.kind===kind).map(r=>r.id)??[]
+  const tripIds=ids('trips')
+  const needTrips=!refs||tripIds.length>0
+  const album=refs?'NULL':`(SELECT a.id FROM json_each(places.works) w JOIN albums a
+    ON a.id=json_extract(w.value,'$.id') AND a.owner_id=places.owner_id
+    WHERE json_extract(w.value,'$.kind')='albums' AND a._status='published' AND a.visibility='public'
+    ORDER BY w.key LIMIT 1)`
+  const {rows}=await db.drizzle.$client.execute({sql:`
     WITH visible AS MATERIALIZED (
-      SELECT id,title,owner_id,updated_at,position,
-        (SELECT a.id FROM json_each(places.works) w JOIN albums a
-         ON a.id=json_extract(w.value,'$.id') AND a.owner_id=places.owner_id
-         WHERE json_extract(w.value,'$.kind')='albums' AND a._status='published' AND a.visibility='public'
-         ORDER BY w.key LIMIT 1) AS album
+      SELECT id,title,owner_id,updated_at,position,${album} AS album
       FROM places
       WHERE _status='published' AND visibility='public' AND json_extract(position,'$.mode')!='hidden'
       ORDER BY id DESC LIMIT 2000
-    )
-    SELECT 0 AS trip,id,title,owner_id,updated_at,position AS value,album FROM visible
-    UNION ALL SELECT * FROM (SELECT 1 AS trip,id,title,owner_id,updated_at,stops AS value,NULL AS album FROM trips t
-      WHERE _status='published' AND visibility='public' AND NOT EXISTS (
+    ), eligible AS (
+      SELECT id,title,owner_id,updated_at,stops FROM trips t
+      WHERE ${needTrips?'':'0 AND '}_status='published' AND visibility='public' AND NOT EXISTS (
         SELECT 1 FROM json_each(t.stops) AS s LEFT JOIN visible p
           ON p.id=json_extract(s.value,'$.place') AND p.owner_id=t.owner_id WHERE p.id IS NULL
-      ) ORDER BY id DESC LIMIT 1000)`)
+      ) ORDER BY id DESC LIMIT 1000
+    ), selected AS (
+      SELECT * FROM eligible ${tripIds.length?'WHERE id IN (SELECT value FROM json_each(?))':''}
+    )
+    SELECT 0 AS trip,id,title,owner_id,updated_at,position AS value,album FROM visible
+    ${refs?`WHERE id IN (SELECT value FROM json_each(?)
+      UNION ALL SELECT json_extract(s.value,'$.place') FROM selected t,json_each(t.stops) s)`:''}
+    UNION ALL SELECT 1,id,title,owner_id,updated_at,stops,NULL FROM selected`,
+    args:refs?[...(tripIds.length?[JSON.stringify(tripIds)]:[]),JSON.stringify(ids('places'))]:[],
+  })
   const versions=new Map<string,string>()
   const places=new Map<number,Pin>(),owners=new Map<number,number>(),trips:Route[]=[]
   for(const row of rows){

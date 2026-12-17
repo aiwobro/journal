@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright-core')
 
-export async function privacyBrowser({base,folder,pw,url,key,raw,latest,update,text,title,secret}) {
+export async function privacyBrowser({base,folder,pw,url,key,raw,latest,update,text,title,secret,version}) {
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--disable-dev-shm-usage']})
   const errors=[]
   async function open(width) {
@@ -55,6 +55,29 @@ export async function privacyBrowser({base,folder,pw,url,key,raw,latest,update,t
     assert.equal((await publish).status(),200)
     await writer.goto(base+url)
     await writer.locator('article').waitFor()
+    const editURL=base+'/admin/collections/posts/'+raw.split('/').at(-1)
+    const compare=editURL+'/versions/'+version
+    const restore=writer.getByRole('button',{name:'恢复为新草稿',exact:true})
+    const restoreRequest=()=>writer.waitForResponse(r=>r.request().method()==='POST'&&r.url().includes('/versions/'+version))
+    writer.on('dialog',dialog=>dialog.accept())
+    await writer.goto(compare)
+    await writer.waitForFunction(()=>[...document.querySelectorAll('button')].some(el=>el.textContent==='恢复为新草稿'&&!el.disabled))
+    await update({title:'其他设备刚保存的私密草稿',visibility:'private'},true)
+    const stale=restoreRequest()
+    await restore.tap()
+    assert.equal((await stale).status(),409)
+    await writer.getByText('已有人保存新版，未恢复。请重新打开并核对。').waitFor()
+    assert.equal((await latest()).title,'其他设备刚保存的私密草稿')
+    await writer.reload()
+    const success=restoreRequest()
+    await restore.tap()
+    assert.equal((await success).status(),200)
+    await writer.waitForURL(editURL)
+    const restored=await latest()
+    assert.equal(restored.visibility,'private')
+    assert.equal(restored._status,'draft')
+    assert.equal(restored.title,title)
+    console.log('PASS mobile historical restore: stale comparison blocked; new draft keeps current privacy')
     await writer.close()
     for(const width of [320,390,1366]){
       const page=await open(width)

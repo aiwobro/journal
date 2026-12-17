@@ -2,12 +2,13 @@
 import path from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
 import { getPayload } from 'payload'
+import { validMemberPassword } from '../src/adminAuth.ts'
 
 const name = process.env.ADMIN_NAME?.trim()
 const email = process.env.ADMIN_EMAIL?.trim()
 const password = process.env.ADMIN_PASSWORD
-if (!name || !email || !password || password.length < 16) {
-  throw Error('请在本地设置 ADMIN_NAME、ADMIN_EMAIL 和至少 16 位的 ADMIN_PASSWORD')
+if (!name || !email || !password || !validMemberPassword(password)) {
+  throw Error('请在本地设置 ADMIN_NAME、ADMIN_EMAIL 和 16～128 位的 ADMIN_PASSWORD')
 }
 if (existsSync(path.resolve(process.env.SITE_DATA_DIR || 'data', 'site.sqlite'))) {
   throw Error('数据库已经存在，拒绝重复初始化')
