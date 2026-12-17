@@ -130,7 +130,7 @@ def restore_size(index):
     return sum(row[0] + 8192 for row in index['files'].values()) + MAX_INDEX
 
 
-def snapshot(db, source, items):
+def snapshot(db, source, items, *, read_manifest=None, after_copy=None):
     def progress(status, remaining, total):
         require(total * page_size <= MAX_DB and time.monotonic() < deadline, 'database limit')
     page_size = db.execute('PRAGMA page_size').fetchone()[0]
@@ -139,10 +139,12 @@ def snapshot(db, source, items):
     with contextlib.closing(sqlite3.connect(':memory:')) as dest:
         dest.execute('PRAGMA trusted_schema=OFF')
         db.backup(dest, pages=256, progress=progress)
+        if after_copy:
+            after_copy()
         schema = r.identify(dest)
         require(dest.execute('PRAGMA integrity_check').fetchall() == [('ok',)] and
                 dest.execute('PRAGMA foreign_key_check').fetchone() is None, 'database')
-        r.check_media(source, items, dest)
+        r.check_media(source, items, dest, read_manifest=read_manifest)
         return schema, dest.serialize()
 
 
@@ -169,48 +171,61 @@ def check_source(lab, index):
             require(checksum == row[1], 'source changed')
 
 
-def capture(lab, folder, stamp, key, release, prior):
-    with frozen_source(lab) as (source, items, schema, raw):
-        if prior and (prior['schema'] != schema or int(stamp)-int(prior['full']) >= FULL_INTERVAL):
-            prior = None
-        files, new = {}, []
-        for i, name in enumerate(sorted(items)):
-            size, checksum = ((len(raw), hashlib.sha256(raw).hexdigest()) if name == DB else
-                              (items[name][1], r.digest(source/name)))
-            old = prior['files'].get(name) if prior else None
-            if name != DB and old and old[:2] == [size, checksum]:
-                files[name] = old
-            else:
-                files[name] = [size, checksum, stamp, i]
-                new.append(name)
-        index = dict(format=1, stamp=stamp, release=release, schema=schema, files=files,
-                     full=prior['full'] if prior else stamp)
-        manifest = json.dumps(index, sort_keys=True, separators=(',', ':')).encode()
-        require(len(manifest) <= MAX_INDEX, 'index limit')
-        # Keep room for a separate recovery copy, including existing failed runs in disk_usage.
-        needed = sum(files[name][0] + 8192 + vault.TAG * (files[name][0]//CHUNK + 1)
-                     for name in new) + len(manifest) + 8192
-        space(folder, needed + restore_size(index))
-        for name in new:
-            size, _, _, number = files[name]
-            with (io.BytesIO(raw) if name == DB else (source/name).open('rb')) as stream:
-                write_object(folder/str(number), stream, size, key)
-        write_object(folder/'index', io.BytesIO(manifest), len(manifest), key)
-        decoded, sha = load_index(folder, stamp, key)
-        require(decoded == index, 'index mismatch')
-        verify_objects(folder, index, key)
-        space(folder, restore_size(index))
-        low = shutil.disk_usage(folder).free <= RESERVE + 2*restore_size(index)
-    sync_dir(folder)
-    folder.rename(folder.parent/('ready-'+stamp))
-    sync_dir(folder.parent)
+def seal(folder, stamp, key, release, prior, items, schema, raw, open_media):
+    """Write and authenticate a pending point. Caller must still validate the source before publication."""
+    if prior and (prior['schema'] != schema or int(stamp)-int(prior['full']) >= FULL_INTERVAL):
+        prior = None
+    files, new = {}, []
+    for i, name in enumerate(sorted(items)):
+        if name == DB:
+            size, checksum = len(raw), hashlib.sha256(raw).hexdigest()
+        else:
+            with open_media(name) as stream:
+                size, checksum = items[name][1], hashlib.file_digest(stream, 'sha256').hexdigest()
+        old = prior['files'].get(name) if prior else None
+        if name != DB and old and old[:2] == [size, checksum]:
+            files[name] = old
+        else:
+            files[name] = [size, checksum, stamp, i]
+            new.append(name)
+    index = dict(format=1, stamp=stamp, release=release, schema=schema, files=files,
+                 full=prior['full'] if prior else stamp)
+    manifest = json.dumps(index, sort_keys=True, separators=(',', ':')).encode()
+    require(len(manifest) <= MAX_INDEX, 'index limit')
+    # Keep room for a separate recovery copy, including existing failed runs in disk_usage.
+    needed = sum(files[name][0] + 8192 + vault.TAG * (files[name][0]//CHUNK + 1)
+                 for name in new) + len(manifest) + 8192
+    space(folder, needed + restore_size(index))
+    for name in new:
+        size, _, _, number = files[name]
+        with (io.BytesIO(raw) if name == DB else open_media(name)) as stream:
+            write_object(folder/str(number), stream, size, key)
+    write_object(folder/'index', io.BytesIO(manifest), len(manifest), key)
+    decoded, sha = load_index(folder, stamp, key)
+    require(decoded == index, 'index mismatch')
+    verify_objects(folder, index, key)
+    space(folder, restore_size(index))
+    low = shutil.disk_usage(folder).free <= RESERVE + 2*restore_size(index)
     return dict(state='verified', low_space=low, stamp=stamp, sha256=sha, full=index['full'] == stamp,
                 stored=len(new), reused=len(files)-len(new), schema=schema, release=release)
 
 
-def recover(folder, index, key):
+def publish(folder, stamp):
+    sync_dir(folder)
+    folder.rename(folder.parent/('ready-'+stamp))
+    sync_dir(folder.parent)
+
+
+def capture(lab, folder, stamp, key, release, prior):
+    with frozen_source(lab) as (source, items, schema, raw):
+        result = seal(folder, stamp, key, release, prior, items, schema, raw, lambda name: (source/name).open('rb'))
+    publish(folder, stamp)
+    return result
+
+
+def recover(folder, index, key, *, destination=None):
     space(folder, restore_size(index))
-    lab = Path(tempfile.mkdtemp(prefix='recovery-', dir=r.RUNS))
+    lab = destination or Path(tempfile.mkdtemp(prefix='recovery-', dir=r.RUNS))
     work = r.stage(lab, 'restored', restore_size(index))
     verify_objects(folder, index, key, work)
     items = r.inventory(work)

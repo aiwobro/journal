@@ -298,7 +298,14 @@ if __name__ == '__main__':
     parser.add_argument('--http', action='store_true')
     parser.add_argument('--vault', action='store_true', help='also restore from an encrypted archive')
     parser.add_argument('--continuity', action='store_true', help='run the repeating backup lab instead')
+    parser.add_argument('--online', action='store_true', help='exercise the live WAL backup adapter in a private lab')
     args = parser.parse_args()
+    if args.online:
+        if args.vault or args.legacy or args.http or args.continuity:
+            parser.error('--online is an isolated adapter test')
+        from online_checks import exercise_online
+        exercise_online(initialized(), seed)
+        sys.exit(0)
     if args.continuity:
         if args.vault or args.legacy:
             parser.error('--continuity runs separately from --vault and --legacy')
