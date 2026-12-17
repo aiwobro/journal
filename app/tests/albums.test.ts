@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {albumPhotos,coverOf} from '../src/albumRules.ts'
 import {acceptsInvite,invitation,issue,granted} from '../src/readingAccess.ts'
+import {readFile} from 'node:fs/promises'
 import {thumbnail} from '../src/thumbnail.ts'
 
 test('photo order, unique ids, bounds, cover and manual metadata only',()=>{
@@ -24,10 +25,11 @@ test('even identical IDs and edition timestamps cannot share grants in either di
 })
 test('thumbnail work coalesces and limits queue before decoding',async()=>{
   const file='../samples/lake.jpg'
-  const same=thumbnail(file,'0')
-  assert.strictEqual(thumbnail(file,'0'),same)
-  const jobs=Array.from({length:23},(_,i)=>thumbnail('missing-fixture',String(i)))
-  assert.equal(thumbnail(file,'overflow'),null)
+  const load=()=>readFile(file)
+  const same=thumbnail(file,'0',load)
+  assert.strictEqual(thumbnail(file,'0',load),same)
+  const jobs=Array.from({length:23},(_,i)=>thumbnail('missing-fixture',String(i),()=>readFile('missing-fixture')))
+  assert.equal(thumbnail(file,'overflow',load),null)
   const result=await Promise.allSettled([same,...jobs])
   assert.equal(result[0].status,'fulfilled')
 })

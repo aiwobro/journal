@@ -120,7 +120,7 @@ export async function timelineTest({base,request,phone,bob,admin,pw,content,imag
   assert.equal((await request('/timeline/data')).cards[0].title,'站主的小诗')
   assert.equal((await list()).count,15)
   console.log('PASS timeline stable tie-breaks, pagination, author separation, no private years or counts')
-  if(process.env.SITE_BROWSER!=='api'){
+  if(!['api','media'].includes(process.env.SITE_BROWSER)){
     const pin=await create({title:'看海的窗户',visibility:'public',position:{mode:'text'}},false,writer,201,'places')
     const note=await create({title:'手机续写',links:[{kind:'places',id:pin.id}]},true)
     await browserTest({base,pw,a,lead,album,id:note.id,latest:()=>latest('/api/moments/'+note.id)})

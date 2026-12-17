@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdir } from 'node:fs/promises'
+import { mediaPolicy as policy, prepareDirectory } from '../../../mediaFiles'
 import path from 'node:path'
 import { getPayload } from 'payload'
 import config, { dataDir } from '@payload-config'
@@ -10,7 +10,6 @@ import { relationshipID } from '../../../access'
 import { library, playback, sound, soundDir } from '../../../soundLibrary'
 import { audioResponse } from '../../../audioStream'
 
-const policy = { 'Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin' }
 const reply = (status:number,data:object={})=>Response.json(data,{status,headers:policy})
 async function identity(request:Request) {
   const cms = await getPayload({config})
@@ -52,8 +51,8 @@ export async function POST(request:Request) {
   importing = true
   try {
     if (!await uploadSpace(dataDir, 'audio')) return reply(507)
-    const dir = soundDir(user.id)
-    await mkdir(dir,{recursive:true,mode:0o700})
+    const dir = await prepareDirectory(dataDir,'audio',String(user.id)).catch(()=>null)
+    if (!dir) return reply(503)
     const key = randomBytes(16).toString('hex')
     const worker = spawn('/usr/bin/nice',['-n','10','/usr/bin/python3','-IB',path.resolve('scripts/prepare_audio.py'),
       dir,key,kind,String(length)],{env:{LANG:'C',NODE_ENV:'production'},detached:true,stdio:['pipe','ignore','ignore']})
@@ -69,6 +68,7 @@ export async function POST(request:Request) {
     request.signal.addEventListener('abort',stop,{once:true})
     worker.stdin.on('error',stop)
     try {
+      if (request.signal.aborted) throw Error()
       let count = 0
       for (;;) {
         const {done:finished,value}=await input.read()

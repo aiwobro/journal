@@ -1,4 +1,8 @@
 import path from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { mediaError, prepareDirectory } from './mediaFiles'
+import { photoFile } from './photoFile'
+import type { Media } from './payload-types'
 import { fileURLToPath } from 'node:url'
 import { mkdirSync } from 'node:fs'
 import { sqliteAdapter } from '@payloadcms/db-sqlite'
@@ -98,28 +102,66 @@ const checkWriter: CollectionBeforeChangeHook = ({ req, data }) => {
   return data
 }
 
+const ownMedia = own()
 const media: CollectionConfig = {
   slug: 'media',
   labels: { singular: '图片', plural: '图片库' },
   admin: { hideAPIURL: true },
-  access: { read: own(), create: signedIn, update: () => false, delete: () => false },
+  access: {
+    // A bare true skips Payload's filename lookup. Require a registered
+    // document even for admins; never serve orphaned or partial writes.
+    read: args => args.isReadingStaticFile && args.req.user?.role === 'admin'
+      ? { owner: { exists: true } } : ownMedia(args),
+    create: signedIn, update: () => false, delete: () => false,
+  },
   disableDuplicate: true,
   hooks: {
     beforeOperation: [guardMutation, async ({ operation, req, args }) => {
       if (operation !== 'create' || !req.user) return
       args.overwriteExistingFiles = false
       const file = req.file
-      if (!file?.data?.length || file.data.length > 12 * 1024 ** 2) throw new APIError('请选择不超过 12 MiB 的照片。', 400)
+      if (req.query?.uploadEdits) delete req.query.uploadEdits // no client crop/resize after validation
+      if (!file?.data?.length || file.tempFilePath || file.data.length > 12 * 1024 ** 2) throw new APIError('请选择不超过 12 MiB 的照片。', 400)
       if (!await uploadSpace(dataDir, 'photo')) throw new APIError('暂时无法确认有足够的存储空间，请联系管理员。', 507)
-      const info = await sharp(file.data, { limitInputPixels: 50000000 }).metadata().catch(() => null)
-      if (!info || !['jpeg', 'png', 'webp'].includes(info.format) || (info.pages ?? 1) > 1 ||
-          info.width * info.height > 50000000) throw new APIError('仅支持 5000 万像素以内的静态照片。', 400)
+      const invalid = () => new APIError('仅支持 5000 万像素以内的静态 JPEG、PNG 或 WebP 照片。', 400)
+      const bytes = file.data
+      // Don't invoke loaders for other formats (e.g. XML/SVG) just to reject them later.
+      const kind = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255 ? 'jpeg'
+        : bytes.toString('hex', 0, 8) === '89504e470d0a1a0a' ? 'png'
+        : bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP' ? 'webp' : null
+      if (!kind) throw invalid()
+      if (kind === 'png') {
+        // libpng may decode just frame one without reporting APNG pages.
+        for (let i = 8; i + 12 <= bytes.length; i += bytes.readUInt32BE(i) + 12) {
+          const chunk = bytes.toString('latin1', i + 4, i + 8)
+          if (chunk === 'acTL') throw invalid()
+          if (chunk === 'IDAT') break
+        }
+      }
+      const info = await sharp(bytes, { limitInputPixels: 50000000 }).timeout({ seconds: 8 }).metadata().catch(() => null)
+      if (!info || info.format !== kind || (info.pages ?? 1) > 1 || info.width * info.height > 50000000) throw invalid()
+      if (!await prepareDirectory(dataDir, 'media').catch(() => null)) throw new APIError('图片存储暂不可用。', 503)
+      // Avoid retaining device filenames or exposing cross-author filename collisions.
+      file.name = randomUUID() + '.' + kind
+      file.mimetype = 'image/' + kind
     }],
-    beforeChange: [checkWriter, setOwner],
+    beforeChange: [checkWriter, setOwner, ({ data }) => {
+      if (data.mimeType !== 'image/webp' || !data.filename?.endsWith('.webp') ||
+          !(data.width > 0 && data.width <= 2048 && data.height > 0 && data.height <= 2048)) {
+        throw new APIError('图片处理失败。', 400)
+      }
+      return data
+    }],
   },
   upload: {
     constructorOptions: { limitInputPixels: 50000000 }, withMetadata: false,
     staticDir: path.join(dataDir, 'media'),
+    handlers: [async (req, { doc, params }) => {
+      const photo = doc as Media | undefined
+      if (!req.user || !photo || photo.filename !== params.filename ||
+          (req.method !== 'GET' && req.method !== 'HEAD')) return mediaError()
+      return photoFile(dataDir, photo)
+    }],
     mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
     formatOptions: { format: 'webp', options: { quality: 84 } },
     resizeOptions: { width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true },
@@ -417,6 +459,12 @@ export default buildConfig({
           method.call(this, { err: safeError(entry instanceof Error ? entry : entry.err) }, '后台请求错误')
           return
         }
+        // Payload logs some API errors at info level as {msg: err.message}
+        // without an err field. Multipart parser messages can contain filenames.
+        if (entry && typeof entry === 'object' && 'msg' in entry && Object.keys(entry).length === 1) {
+          method.call(this, '后台请求提示')
+          return
+        }
         method.apply(this, args)
       },
     },
@@ -439,8 +487,8 @@ export default buildConfig({
     travelCollection('trips',editionFields('private'),editionHooks,owner),
     momentCollection(editionFields('private'),editionHooks,owner,checkImages)],
   graphQL: { disable: true },
-  sharp,
-  upload: { limits: { fileSize: 12 * 1024 * 1024, files: 1 }, abortOnLimit: true },
+  sharp: (input, options) => sharp(input, options).timeout({ seconds: 20 }),
+  upload: { requestSizeLimit: 14 * 1024 ** 2, limits: { fileSize: 12 * 1024 ** 2, files: 1 }, abortOnLimit: true },
   editor: lexicalEditor({
     features: [
       ParagraphFeature(), HeadingFeature({ enabledHeadingSizes: ['h2', 'h3', 'h4'] }),

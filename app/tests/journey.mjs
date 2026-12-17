@@ -146,6 +146,16 @@ async function journey() {
       content('等太阳越过山脊，我们沿着湖边的小路走回去。').root.children[0])
     return result
   }
+  if (process.env.SITE_BROWSER==='media') {
+    const fixture={base,folder,request,phone,bob,admin,pw,secret,image,boat,forest,content,storyBody,unpublished}
+    await (await import('./media.mjs')).mediaTest(fixture)
+    await (await import('./privacy.mjs')).privacyTest(fixture)
+    await (await import('./albums.mjs')).albumTest(fixture)
+    await (await import('./music.mjs')).musicTest(fixture)
+    await (await import('./video.mjs')).videoTest(fixture)
+    await (await import('./map.mjs')).mapTest(fixture)
+    return (await import('./timeline.mjs')).timelineTest(fixture)
+  }
   const draft={title:'手机草稿',category:'life',cover:image.id,body:storyBody('划到湖中央，云影落在船头。'),owner:bob.user.id,_status:'draft'}
   await request('/api/posts?draft=true&autosave=true',bob.token,'POST',{...draft,cover:null},[400,403])
   const bad=await request('/api/posts?draft=true&autosave=true',bob.token,'POST',draft,[400,403])
@@ -155,7 +165,7 @@ async function journey() {
   const photo=media=>read+'/photos/'+media.id
   await request(photo(boat),null,'GET',undefined,404)
   const checkBrowser=async published=>{
-    if(process.env.SITE_BROWSER==='1'){
+    if(process.env.SITE_BROWSER==='1'||process.env.SITE_BROWSER==='media-editor'){
       const {browserTest}=await import('./browser.mjs')
       await browserTest({base,folder,id,password:pw,published})
     }
@@ -169,8 +179,8 @@ async function journey() {
   assert.equal(doc.body.root.children[0].children[0].text,start)
   assert.equal(doc.body.root.children[1].value,boat.id)
   let phonePhoto
-  if (process.env.SITE_BROWSER==='1') {
-    const mobileUploads=await request('/api/media?depth=0&where[filename][equals]=peak.webp',laptop.token)
+  if (process.env.SITE_BROWSER==='1'||process.env.SITE_BROWSER==='media-editor') {
+    const mobileUploads=await request('/api/media?depth=0&where[alt][equals]='+encodeURIComponent('山脊上的光'),laptop.token)
     assert.equal(mobileUploads.totalDocs,1)
     phonePhoto=mobileUploads.docs[0]
     assert.equal(phonePhoto.alt,'山脊上的光')
@@ -287,7 +297,7 @@ async function journey() {
     {updatedAt:sameBase.updatedAt,title:'延迟到达的自动保存',_status:'draft'},409)
   assert.equal((await latest()).updatedAt,winner.updatedAt)
   console.log('PASS concurrent edits: one winner, stale publish, unpublish and delayed autosave rejected')
-  if (['1','sync','consistency'].includes(process.env.SITE_BROWSER)) {
+  if (['1','sync','consistency','media-editor'].includes(process.env.SITE_BROWSER)) {
     const { audio }=await import('./music.mjs')
     fs.mkdirSync(folder+'/sync')
     const clip=await fetch(base+'/studio-audio',{method:'POST',headers:{authorization:'JWT '+phone.token,origin:base,
@@ -341,6 +351,7 @@ async function journey() {
     await request('/api/posts/'+copyID+'?draft=true',bob.token,'GET',undefined,denied)
     console.log('PASS conflict copy remains private')
   }
+  if (process.env.SITE_BROWSER==='media-editor') return
   if (['1','reader'].includes(process.env.SITE_BROWSER)) {
     const { frontTest } = await import('./front.mjs')
     const publish = async fields => (await request('/api/posts',phone.token,'POST',{...fields,_status:'published'},201)).doc.id

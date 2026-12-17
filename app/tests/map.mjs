@@ -50,9 +50,12 @@ export async function mapTest({base,request,phone,bob,admin,pw,content,image,sec
   const publicData=await atlas()
   assert.equal(publicData.places.length,3);assert.equal(publicData.trips.length,1)
   assert.deepEqual(publicData.trips[0].stops.map(s=>s.place),[start.id,second.id,start.id])
-  assert.equal(publicData.places.find(p=>p.id===start.id).image,'/albums/'+album.id+'/photos/cover?thumb=1')
+  const cached=publicData.places.find(p=>p.id===start.id).image
+  assert.equal(cached,'/albums/'+album.id+'/photos/cover?thumb=1')
+  assert((await request(cached)).length>100)
   await edit('/api/albums/'+album.id,{visibility:'private'})
   assert(!(await atlas()).places.find(p=>p.id===start.id).image)
+  await request(cached,null,'GET',undefined,404)
   await edit('/api/albums/'+album.id,{visibility:'public'})
   assert.deepEqual(publicData.places.find(p=>p.id===start.id).point,{lat:30.2936,lon:120.1614})
   await edit(raw,{title:'未发布标题',position:{...pos,mode:'hidden'}},true)
@@ -105,7 +108,7 @@ export async function mapTest({base,request,phone,bob,admin,pw,content,image,sec
     await edit(api,{visibility:'public'})
   }
   console.log('PASS exact opt-in and invalidation, restore, itinerary suppression, isolated place/trip password and link rotation')
-  if(process.env.SITE_BROWSER!=='api'){
+  if(!['api','media'].includes(process.env.SITE_BROWSER)){
     const draft=await create('places',{title:'跨端地点'},true)
     await browserTest({base,pw,trip,latest:()=>latest('/api/places/'+draft.id),id:draft.id})
   }
