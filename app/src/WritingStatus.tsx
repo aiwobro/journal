@@ -5,6 +5,8 @@ import { LeaveWithoutSaving, useAuth, useDocumentInfo, useForm, useFormBackgroun
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { relationshipID } from './access'
 import { conflictMessage } from './writing'
+import { draftAccount } from './localDraft'
+import { LocalDrafts } from './LocalDrafts'
 
 function copyFields(values: Record<string, unknown>) {
   return {
@@ -19,7 +21,7 @@ export function WritingStatus() {
 }
 
 function SaveNotice() {
-  const { id, data, uploadStatus, collectionSlug } = useDocumentInfo()
+  const { id, data, uploadStatus, collectionSlug, hasSavePermission } = useDocumentInfo()
   const { user } = useAuth()
   const { submit, getData } = useForm()
   const modified = useFormModified()
@@ -82,7 +84,8 @@ function SaveNotice() {
         disableSuccessStatus: true, acceptValues: { overrideLocalChanges: false },
       })
       setFailed(!result?.res?.ok)
-    } finally { setRetrying(false) }
+    } catch { setFailed(true) }
+    finally { setRetrying(false) }
   }, [id, busy, offline, conflict, modified, submit, collectionSlug])
   useEffect(() => {
     if (!modified || !id || busy || offline || conflict || issue || tried.current) return
@@ -110,7 +113,17 @@ function SaveNotice() {
     finally { setCopying(false) }
   }
 
-  if (conflict) return <div role="alert" className="writing-notice">
+  const account = draftAccount(user)
+  const [firstAccount, setFirstAccount] = useState(account)
+  useEffect(() => { if (!firstAccount && account) setFirstAccount(account) }, [account, firstAccount])
+  const local = account && user && firstAccount === account && hasSavePermission &&
+    collectionSlug === 'posts' && (isOwner || (!id && !data?.owner)) ?
+    <LocalDrafts key={account} account={account} writer={Number(user.id)} post={relationshipID(id)} server={data}
+      title={title} category={category} body={body} cover={cover} soundtrack={soundtrack}
+      dirty={modified || failed || !!issue} busy={busy} conflict={conflict} offline={offline} /> : null
+
+  return <>{local}{!local && !id && hasSavePermission && !offline &&
+    <div className="writing-notice" role="status">新建内容请先保存草稿，之后会自动保存。</div>}{conflict ? <div role="alert" className="writing-notice">
     <strong>发现更新，未覆盖新版</strong>
     <span>{copy ? (savedCopy.missingTrack ? '正文已另存。' : '修改已另存。请打开副本继续写作。') :
       savedCopy ? '另存后又有修改，尚未保存。请再次另存。' : isOwner ?
@@ -120,13 +133,11 @@ function SaveNotice() {
       <button type="button" disabled={copying || busy || offline} onClick={saveCopy}>另存为新草稿</button>}
     {savedCopy && <a href={'/admin/collections/posts/' + savedCopy.id} target="_blank" rel="noopener">打开已保存的副本</a>}
     <a href={'/admin/collections/' + collectionSlug + '/' + id} target="_blank" rel="noopener">查看新版</a>
-  </div>
-  if (offline || retrying || (failed && modified)) return <div className="writing-notice" role="status">
-    {offline ? '当前离线，请勿关闭页面。' + (id ? '联网后会尝试保存草稿。' : '联网后请先保存新手记。') :
+  </div> : (offline || retrying || (failed && modified)) ? <div className="writing-notice" role="status">
+    {offline ? '当前离线，请勿关闭页面。' + (id ? '联网后会尝试保存草稿。' : '联网后请先保存新草稿。') :
       retrying ? '正在重新保存草稿…' : <>草稿尚未确认保存，请勿关闭页面。
         <button type="button" disabled={busy} onClick={retry}>重试保存</button></>}
-  </div>
-  return null
+  </div> : null}</>
 }
 
 // Payload's default unpublish request sends only _status, without the base revision.
