@@ -1,14 +1,5 @@
 export const conflictMessage = '另一处已保存新版。当前修改没有覆盖它，请另存草稿或对照新版。'
 
-// One Node process serves the local SQLite file. Serialize post mutations through
-// the complete Payload version write, not just the read/check in beforeChange.
-let tail: Promise<void> = Promise.resolve()
-export function serializePostWrite<T>(write: () => Promise<T>): Promise<T> {
-  const result = tail.then(write)
-  tail = result.then(() => {}, () => {})
-  return result
-}
-
 export function checkRevision(base: unknown, latest: unknown) {
   if (typeof base !== 'string' || !base) return 428
   if (base !== latest) return 409

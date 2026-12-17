@@ -76,7 +76,8 @@ def frames(key, header, decrypt=False):
     # all other frames continue the same sequence in sorted file-name order.
     require(len(key) == 32, '需要独立的 32 字节演练密钥')
     salt = header[len(MAGIC):-4]
-    subkey = HKDF(algorithm=hashes.SHA256(), length=32, salt=salt, info=MAGIC).derive(key)
+    # The authenticated format prefix also separates the key domains of SWB and continuity objects.
+    subkey = HKDF(algorithm=hashes.SHA256(), length=32, salt=salt, info=header[:len(MAGIC)]).derive(key)
     cipher = AESGCM(subkey)
     operation = cipher.decrypt if decrypt else cipher.encrypt
     index = 0

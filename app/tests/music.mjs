@@ -28,7 +28,12 @@ export async function musicTest({base,folder,request,phone,bob,admin,pw,image,co
     files[kind]=clip
     const url=base+'/studio-audio?owner='+owner+'&key='+clip.key
     for(const headers of [{},{authorization:'JWT '+bob.token}]) {
-      for(const suffix of ['','&listen=1','&tags=1'])assert.equal((await fetch(url+suffix,{headers})).status,404)
+      for(const suffix of ['','&listen=1','&tags=1'])for(const method of ['GET','HEAD']){
+        const denied=await fetch(url+suffix,{headers:{...headers,range:'bytes=0-1'},method})
+        assert.equal(denied.status,404)
+        assert.match(denied.headers.get('cache-control'),/private, no-store/)
+        for(const key of ['content-range','content-disposition','accept-ranges','x-audio-bytes'])assert(!denied.headers.has(key))
+      }
     }
     const tags=Buffer.from(await (await fetch(url+'&tags=1',{headers:auth})).arrayBuffer())
     const publicBytes=Buffer.from(await (await fetch(url+'&listen=1',{headers:auth})).arrayBuffer())

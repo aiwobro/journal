@@ -5,13 +5,13 @@ import config from '@payload-config'
 import { relationshipID } from '../../../../../access'
 import { scopeOf } from '../../../../../discussion'
 import { likePost } from '../../../../../published'
-import { issueLike, likeBudget, likeIdentity, likeLifetime, type LikeScope } from '../../../../../likeRules'
-import { serializePostWrite } from '../../../../../writing'
+import { issueLike, likeIdentity, likeLifetime, type LikeScope } from '../../../../../likeRules'
+import { limits } from '../../../../../routeLimits'
+import { serializePostWrite } from '../../../../../writeQueue'
 
 type Params = { params:Promise<{id:string}> }
 type Action = 'prepare' | 'like' | 'unlike'
-const take = likeBudget()
-let pending = 0
+const budgetState = limits.likes
 function reply(status:number, data:object = {}) {
   return NextResponse.json(data, {status, headers:{'Cache-Control':'private, no-store','Vary':'Cookie, Authorization'}})
 }
@@ -26,7 +26,7 @@ async function run(request:Request, raw:string, version:string, action?:Action) 
   const now = Math.floor(Date.now()/1000)
   const name = 'sw-like-' + post.visibility
   const who = likeIdentity(secret, scope, (await cookies()).get(name)?.value, now)
-  if (action && !take(post.id, who?.digest)) return reply(429)
+  if (action && !budgetState.take(post.id, who?.digest)) return reply(429)
   const options = {
     httpOnly:true, sameSite:'strict' as const, path:'/p/'+raw+'/likes',
     secure:new URL(request.url).protocol === 'https:' ||
@@ -90,13 +90,13 @@ export async function POST(request:Request, {params}:Params) {
   if (request.headers.get('content-type') !== 'application/json') return reply(415)
   const size = Number(request.headers.get('content-length'))
   if (!size || size > 256) return reply(413)
-  if (pending >= 4) return reply(429)
-  pending++
+  if (budgetState.pending >= 4) return reply(429)
+  budgetState.pending++
   try {
     const data = await request.json().catch(()=>null)
     if (!data || Object.keys(data).length !== 2 || typeof data.version !== 'string' ||
         !['prepare','like','unlike'].includes(data.action)) return reply(400)
     const {id} = await params
     return await serializePostWrite(()=>run(request,id,data.version,data.action))
-  } finally { pending-- }
+  } finally { budgetState.pending-- }
 }

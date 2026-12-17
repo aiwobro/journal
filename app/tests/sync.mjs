@@ -19,7 +19,15 @@ export async function syncTest({base,folder,id,password,current,laptopEdit,track
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=390))
       await page.screenshot({path:path.join(folder,name+'.jpg'),quality:91,fullPage:true})
     }
-    page.on('response',res=>inflight.delete(res.request()))
+    const photos=[]
+    page.on('response',res=>{
+      if(inflight.delete(res.request()) && res.status()===201)photos.push(res.json().then(body=>body.doc.filename))
+    })
+    const uploaded=async index=>{
+      const filename=await photos[index]
+      assert.match(filename,/^[a-f0-9-]{36}\.webp$/)
+      await page.locator('[contenteditable=true] img[src*="'+filename+'"]').waitFor()
+    }
     page.on('requestfailed',req=>inflight.delete(req))
     await page.route('**/*',async route=>{
       const req=route.request()
@@ -47,14 +55,14 @@ export async function syncTest({base,folder,id,password,current,laptopEdit,track
     await input.setInputFiles(['../samples/road.jpg','../samples/tent.jpg','../samples/sun.jpg'])
     const retry=page.getByRole('button',{name:'重试剩余照片'})
     await retry.waitFor()
-    await page.locator('img[src*="road.webp"]').waitFor()
+    await uploaded(0)
     await shot('resume')
     await retry.tap()
     await page.getByText('已在文末插入 3 张照片。').waitFor()
     const inline=page.locator('[contenteditable=true] img')
-    await page.locator('img[src*="sun.webp"]').waitFor()
+    await uploaded(2)
     assert.deepEqual(await inline.evaluateAll(images=>images.map(img=>new URL(img.src).pathname.split('/').pop())),
-      ['road.webp','tent.webp','sun.webp'])
+      await Promise.all(photos))
     assert.equal(uploads,4)
     assert.equal(peak,1)
     const waitFor=async (pred,read=current)=>{
@@ -101,7 +109,7 @@ export async function syncTest({base,folder,id,password,current,laptopEdit,track
     console.log('PASS publish and withdraw in mobile UI')
     await page.reload()
     await title.waitFor()
-    await page.locator('img[src*="sun.webp"]').waitFor()
+    await uploaded(2)
     await laptopEdit()
     const stale=save()
     await title.fill('手机上还没写完')
@@ -146,9 +154,13 @@ export async function syncTest({base,folder,id,password,current,laptopEdit,track
     await input.setInputFiles(['../samples/boat.jpg','../samples/night.jpg'])
     const afterSkip=page.waitForResponse(res=>res.request().method()==='PATCH' &&
       new URL(res.url()).pathname==='/api/posts/'+copyID)
+    const next=page.waitForResponse(res=>res.request().method()==='POST' &&
+      new URL(res.url()).pathname==='/api/media' && res.status()===201)
     await page.getByRole('button',{name:'跳过这张'}).tap()
-    await page.locator('[contenteditable=true] img[src*="night.webp"]').waitFor()
-    assert.equal(await page.locator('[contenteditable=true] img[src*="boat.webp"]').count(),0)
+    await next
+    await uploaded(3)
+    assert.equal(await inline.count(),4)
+    assert.equal(photos.length,4)
     assert.equal(uploads,6)
     assert.equal((await afterSkip).status(),200)
     console.log('PASS skip failed photo and continue')

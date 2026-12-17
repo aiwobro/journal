@@ -102,7 +102,7 @@ def photo_ids(field, data):
                 nodes.extend(node.get('children', []))
 
 
-def check_media(root, files, db):
+def check_media(root, files, db, *, read_manifest=None):
     def expect(name, size=None):
         require(name in files and files[name][1] > 0 and (size is None or files[name][1] == size), '媒体缺失或大小不符')
 
@@ -137,7 +137,7 @@ def check_media(root, files, db):
         if not name.endswith('.json'):
             continue
         require(files[name][1] <= CHUNK, '媒体清单过大')
-        record = json.loads((root/name).read_bytes())
+        record = json.loads(read_manifest(name) if read_manifest else (root/name).read_bytes())
         base = name[:-5]
         folder, owner, key = base.split('/')
         require(isinstance(record, dict) and record.get('key') == key, '媒体清单键不符')

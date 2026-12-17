@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 
-export async function guestbookTest({base,folder,request,phone,bob,admin,adminPassword,pw}){
+export async function guestbookTest({base,folder,request,phone,bob,admin,adminPassword,pw,login}){
   const path='/guestbook/letters'
   const denied=[401,403,404]
   const list=()=>request('/api/letters?sort=-id&limit=50',admin.token)
-  const moderate=(id,status,fields={})=>request('/api/letters/'+id,admin.token,'PATCH',{status,...fields})
+  async function moderate(id,status,fields={}){
+    const route='/api/letters/'+id
+    const {updatedAt}=await request(route,admin.token)
+    return request(route,admin.token,'PATCH',{status,updatedAt,...fields})
+  }
   async function api(data,status=200,user,query='',overrides={}){
     const res=await fetch(base+path+query,{method:data?'POST':'GET',body:data?JSON.stringify(data):undefined,
       headers:{...user?{authorization:'JWT '+user.token}:{},...data?{origin:base,'content-type':'application/json'}:{},...overrides}})
@@ -51,6 +55,19 @@ export async function guestbookTest({base,folder,request,phone,bob,admin,adminPa
   await request('/api/letters/'+id,phone.token,'GET',undefined,denied)
   await request('/api/letters/'+id,phone.token,'PATCH',{status:'approved'},denied)
   await request('/api/letters/'+id,admin.token,'DELETE',undefined,denied)
+  const route='/api/letters/'+id
+  await request(route,admin.token,'PATCH',{status:'approved'},428)
+  const email='reviewer@example.test'
+  await request('/api/users',admin.token,'POST',{email,name:'审核员',password:pw,role:'admin'},201)
+  const reviewer=await login(email,pw)
+  const race=await Promise.all([admin,reviewer].map(({token},i)=>
+    request(route,token,'PATCH',{status:i?'hidden':'approved',updatedAt:root.updatedAt},[200,409])))
+  assert.equal(race.filter(result=>result.doc).length,1)
+  const winner=race.find(result=>result.doc).doc
+  assert.notEqual(winner.updatedAt,root.updatedAt)
+  assert.equal((await request(route,admin.token)).status,winner.status)
+  await request(route,reviewer.token,'PATCH',{status:'pending',updatedAt:root.updatedAt},409)
+  console.log('PASS simultaneous administrators: stale and missing review revisions cannot overwrite the winner')
   await moderate(id,'approved',{message:'改写',kind:'author',nickname:'伪造',parent:1})
   const shown=(await view()).items[0]
   assert.equal(shown.nickname,guest.nickname)
@@ -99,7 +116,7 @@ export async function guestbookTest({base,folder,request,phone,bob,admin,adminPa
   assert(!(await request('/')).includes(guest.message))
   assert(!(await request('/guestbook')).includes('山径上的青苔让我想起家乡。'))
   console.log('PASS guestbook pagination, approval recheck, isolation from article comments')
-  const browser=['1','guestbook'].includes(process.env.SITE_BROWSER)
+  const browser=['1','guestbook','consistency'].includes(process.env.SITE_BROWSER)
   if(browser){
     const {guestbookBrowser}=await import('./guestbook-browser.mjs')
     await guestbookBrowser({base,list,adminPassword,pw})

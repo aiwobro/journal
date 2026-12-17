@@ -92,13 +92,19 @@ def seed(root, db):
     db.commit()
 
 
-def fresh(multiframe=False):
+def initialized():
     lab = workspace()
     root = lab/'source'
     env = dict(ENV, SITE_DATA_DIR=str(root), NODE_ENV='development', ADMIN_PASSWORD=secrets.token_hex(24),
                ADMIN_EMAIL='owner@example.test', ADMIN_NAME='Fixture')
     subprocess.run(['node','--import','tsx','scripts/init.ts'], cwd=APP, env=env, check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=45)
+    return lab
+
+
+def fresh(multiframe=False):
+    lab = initialized()
+    root = lab/'source'
     with contextlib.closing(sqlite3.connect(root/tool.DB)) as db:
         assert db.execute('PRAGMA journal_mode=WAL').fetchone()[0] == 'wal'
         db.execute('PRAGMA wal_autocheckpoint=0')
@@ -137,7 +143,7 @@ def fresh(multiframe=False):
     return lab, sha
 
 
-def restored_http(lab, revoked=None):
+def restored_http(lab, revoked=None, post_title=b'TEST-RESTRICTED'):
     # Real production build, synthetic bytes. Do not use a shared origin or a configured secret.
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
@@ -173,13 +179,14 @@ def restored_http(lab, revoked=None):
         cookies = {}
         for route in ROUTES.values():
             path = f'/{route}/1'
-            assert b'TEST-RESTRICTED' not in request(path, 200)[1], route
+            title = post_title if route == 'p' else b'TEST-RESTRICTED'
+            assert title not in request(path, 200)[1], route
             if revoked:
-                assert b'TEST-RESTRICTED' not in request(path, 200, revoked[route])[1], route
+                assert title not in request(path, 200, revoked[route])[1], route
             request(path+'/unlock', 403, password=PASSWORD+'x')
             response, _ = request(path+'/unlock', 200, password=PASSWORD)
             cookies[route] = response.getheader('set-cookie').split(';')[0]
-            assert b'TEST-RESTRICTED' in request(path, 200, cookies[route])[1], route
+            assert title in request(path, 200, cookies[route])[1], route
         assert len(set(cookies.values())) == 7
         version = '?v=2020-01-01T00%3A00%3A00.000Z'
         image = (data/'media/demo.webp').read_bytes()
@@ -290,7 +297,23 @@ if __name__ == '__main__':
     parser.add_argument('--legacy', metavar='V53_SESSION')
     parser.add_argument('--http', action='store_true')
     parser.add_argument('--vault', action='store_true', help='also restore from an encrypted archive')
+    parser.add_argument('--continuity', action='store_true', help='run the repeating backup lab instead')
+    parser.add_argument('--online', action='store_true', help='exercise the live WAL backup adapter in a private lab')
     args = parser.parse_args()
+    if args.online:
+        if args.vault or args.legacy or args.http or args.continuity:
+            parser.error('--online is an isolated adapter test')
+        from online_checks import exercise_online
+        exercise_online(initialized(), seed)
+        sys.exit(0)
+    if args.continuity:
+        if args.vault or args.legacy:
+            parser.error('--continuity runs separately from --vault and --legacy')
+        from continuity_checks import exercise_points
+        recovered = exercise_points(initialized(), seed)
+        if args.http:
+            restored_http(recovered, post_title=b'UPDATED-RESTRICTED')
+        sys.exit(0)
     lab, sha = fresh(multiframe=args.vault)
     restored_lab = lab
     if args.vault:

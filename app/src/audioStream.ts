@@ -1,19 +1,12 @@
-import { constants } from 'node:fs'
-import { open, type FileHandle } from 'node:fs/promises'
+import type { FileHandle } from 'node:fs/promises'
+import { mediaPolicy as policy, mediaError as empty, openMedia } from './mediaFiles.ts'
 
 // Only a server-side resolver may supply a path, never a URL or a client filename.
 // Re-resolve the current published edition, grant and media ownership on EVERY request.
-type Source<T extends string> = () => Promise<{ file: string; type: T } | null>
+type Source<T extends string> = () => Promise<{ file: string; type: T; expectedSize?: number } | null>
 type ResolveAudio = Source<'audio/mpeg' | 'audio/mp4' | 'application/zip'>
 type ResolveVideo = Source<'video/mp4'>
 type ResolveOriginal = Source<'application/octet-stream'>
-
-const policy = {
-  'Cache-Control': 'private, no-store',
-  'Cross-Origin-Resource-Policy': 'same-origin',
-  'X-Content-Type-Options': 'nosniff',
-}
-const empty = (status: number) => new Response(null, { status, headers: policy })
 
 // Single byte ranges only. A valid end beyond EOF is clipped, not rejected.
 function interval(range: string, size: number) {
@@ -30,7 +23,8 @@ function interval(range: string, size: number) {
 }
 
 const chunkSize = 64 * 1024
-let active = 0
+const runtime = globalThis as typeof globalThis & { __shanwaiStreams?: { active: number } }
+const pool = runtime.__shanwaiStreams ??= { active: 0 }
 
 export function audioResponse(request: Request, resolve: ResolveAudio) {
   return streamResponse(request, resolve)
@@ -49,8 +43,8 @@ async function streamResponse(request: Request, resolve: ResolveAudio | ResolveV
   if (request.method !== 'GET' && request.method !== 'HEAD') return empty(405)
   const source = await resolve()
   if (!source) return empty(404)
-  if (active >= 12) return empty(503)
-  active++
+  if (pool.active >= 12) return empty(503)
+  pool.active++
   let file: FileHandle | undefined
   let handedOff = false
   let closed = false
@@ -61,14 +55,14 @@ async function streamResponse(request: Request, resolve: ResolveAudio | ResolveV
     closed = true
     clearTimeout(timer)
     if (abort) request.signal.removeEventListener('abort', abort)
-    try { await file?.close() } finally { active-- }
+    try { await file?.close() } finally { pool.active-- }
   }
 
   try {
-    file = await open(source.file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
-    const info = await file.stat()
-    const size = info.size
-    if (!info.isFile() || !Number.isSafeInteger(size) || size <= 0) return empty(404)
+    const opened = await openMedia(source.file)
+    file = opened.handle
+    const size = opened.size
+    if (source.expectedSize !== undefined && size !== source.expectedSize) return empty(404)
 
     // Range is a GET modifier (RFC 9110). No validators are issued for private files.
     const range = request.method === 'GET' && !request.headers.has('if-range')

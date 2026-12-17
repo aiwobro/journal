@@ -15,6 +15,19 @@
 .reading-controls p{margin:0;color:var(--theme-elevation-650)}
 .reading-controls button,.reading-controls a{color:var(--theme-text);border:1px solid var(--theme-elevation-250);padding:10px;min-height:44px;background:none;text-align:center;font:inherit;border-radius:6px;cursor:pointer}
 .reading-controls button:disabled{opacity:.5}
+.local-drafts { margin-bottom: 10px; font: 14px/1.55 system-ui,sans-serif; overflow-wrap:anywhere; }
+.draft-status, .draft-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; }
+.draft-status { justify-content:space-between; }
+.local-drafts button, .draft-row a {
+  color:var(--theme-text); padding:8px 10px; min-height:44px; max-width:100%;
+  font:inherit; background:var(--theme-bg); border:1px solid var(--theme-elevation-200);
+  border-radius:6px; cursor:pointer; white-space:normal; overflow-wrap:anywhere; text-align:left;
+}
+.local-drafts button:disabled { opacity:.6; cursor:default; }
+.draft-panel { background:var(--theme-elevation-50); border-radius:6px; padding:12px; }
+.draft-panel p { margin:0 0 10px; }
+.draft-row, .draft-panel button + p { margin-top:10px; }
+.draft-row textarea { width:100%; min-width:0; font-size:16px; }
 .writing-notice, .photo-batch, .format-bar {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px;
   margin: 0 0 12px; font: 14px/1.5 system-ui,sans-serif;

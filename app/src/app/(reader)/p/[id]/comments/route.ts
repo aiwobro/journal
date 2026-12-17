@@ -4,8 +4,9 @@ import config from '@payload-config'
 import { discussionPost } from '../../../../../published'
 import { relationshipID } from '../../../../../access'
 import { discussion, replies, scopeOf, visibleRoot } from '../../../../../discussion'
-import { commentBudget, commentError } from '../../../../../commentRules'
-import { serializePostWrite } from '../../../../../writing'
+import { commentError } from '../../../../../commentRules'
+import { limits } from '../../../../../routeLimits'
+import { serializeReaderComment } from '../../../../../writeQueue'
 
 type Params = { params:Promise<{id:string}> }
 function reply(status:number, data:object = {}) {
@@ -21,14 +22,14 @@ export async function GET(request:Request, {params}:Params) {
   if (query.has('cursor') && !cursor) return reply(400)
   if (query.has('parent')) {
     const parent = relationshipID(query.get('parent'))
-    if (!parent || !await visibleRoot(post,parent)) return reply(404)
-    return reply(200,await replies(post,parent,cursor ?? 0))
+    if (!parent) return reply(404)
+    const thread = await replies(post,parent,cursor ?? 0)
+    return thread ? reply(200,thread) : reply(404)
   }
   return reply(200,await discussion(post,cursor ?? undefined))
 }
 
-const take = commentBudget()
-let pending = 0
+const budgetState = limits.comments
 export async function POST(request:Request, {params}:Params) {
   const host = request.headers.get('host')
   const site = request.headers.get('sec-fetch-site')
@@ -43,10 +44,10 @@ export async function POST(request:Request, {params}:Params) {
       typeof data.message !== 'string' || typeof data.nickname !== 'string' || data.website ||
       (data.parent != null && (typeof data.parent !== 'number' || !relationshipID(data.parent)))) return reply(400)
   const {id} = await params
-  if (pending >= 4) return reply(429)
-  pending++
+  if (budgetState.pending >= 4) return reply(429)
+  budgetState.pending++
   try {
-    return await serializePostWrite(async () => {
+    return await serializeReaderComment(async () => {
       const post = await discussionPost(id)
       const owner = relationshipID(post?.owner)
       if (!post || !owner) return reply(404)
@@ -61,8 +62,8 @@ export async function POST(request:Request, {params}:Params) {
       const cms = await getPayload({config})
       if (!post.staff) {
         const digest = createHmac('sha256',cms.secret)
-          .update(JSON.stringify([post.id,parent,message.normalize('NFKC').replace(/\s+/gu,'')])).digest('hex')
-        const budget = take(post.id,digest)
+          .update(JSON.stringify([post.id,owner,scopeOf(post),parent,message.normalize('NFKC').replace(/\s+/gu,'')])).digest('hex')
+        const budget = budgetState.take(post.id,digest)
         if (budget === 'duplicate') return reply(409,{error:'相同内容刚刚提交过，请勿重复发送。'})
         if (budget !== 'ok') return reply(429)
         const waiting = await cms.count({ collection:'comments',overrideAccess:true,
@@ -74,5 +75,5 @@ export async function POST(request:Request, {params}:Params) {
         data:{post:post.id,owner,scope:scopeOf(post),parent,kind,nickname,message,status}})
       return reply(201,{status})
     })
-  } finally { pending-- }
+  } finally { budgetState.pending-- }
 }

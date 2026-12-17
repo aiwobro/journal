@@ -1,14 +1,13 @@
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {mkdir} from 'node:fs/promises'
+import {mediaPolicy as policy,prepareDirectory} from '../../../mediaFiles'
 import path from 'node:path'
 import {getPayload} from 'payload'
-import config from '@payload-config'
+import config,{dataDir} from '@payload-config'
 import {relationshipID} from '../../../access'
 import {originalResponse,videoResponse} from '../../../audioStream'
 import {clip,videoDir,videoFile,videoKey,videoLibrary,videoPoster} from '../../../videoLibrary'
 
-const policy={'Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin'}
 const reply=(status:number,body:object={})=>Response.json(body,{status,headers:policy})
 async function identity(request:Request){
   return (await (await getPayload({config})).auth({headers:request.headers})).user
@@ -26,7 +25,7 @@ export async function GET(request:Request){
   const item=await clip(owner,q.get('key'))
   if(!item)return reply(404)
   if(q.has('original'))return originalResponse(request,async()=>({
-    file:path.join(videoDir(owner),'originals',item.key+'.original'),type:'application/octet-stream'}))
+    file:path.join(videoDir(owner),'originals',item.key+'.original'),expectedSize:item.size,type:'application/octet-stream'}))
   if(q.has('play'))return videoResponse(request,async()=>videoFile(owner,item))
   if(q.has('poster'))return videoPoster(owner,item,true)
   return reply(200,item)
@@ -51,8 +50,8 @@ export async function POST(request:Request){
   if(pending>=3)return reply(503)
   pending++
   try{
-    const dir=videoDir(user.id)
-    await mkdir(dir,{recursive:true,mode:0o700})
+    const dir=await prepareDirectory(dataDir,'video',String(user.id)).catch(()=>null)
+    if(!dir)return reply(503)
     const finish=action==='finish'
     // A new, bounded transient scope only for media processing. No shell or service.
     const command=['/usr/bin/nice','-n','14','/usr/bin/python3','-IB',path.resolve('scripts/prepare_video.py'),

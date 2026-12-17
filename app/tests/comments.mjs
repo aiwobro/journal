@@ -32,7 +32,10 @@ export async function commentTest({base,folder,request,phone,bob,admin,pw,conten
     return res.headers.get('set-cookie').split(';')[0]
   }
   const list=(who=phone)=>request('/api/comments?depth=0&limit=100&where[post][equals]='+id,who.token)
-  const moderate=(record,status,who=phone,expected=200,fields={})=>request('/api/comments/'+record.id,who.token,'PATCH',{status,...fields},expected)
+  async function moderate(record,status,who=phone,expected=200,fields={}) {
+    const result=await request('/api/comments/'+record.id,who.token,'PATCH',{status,updatedAt:record.updatedAt,...fields},expected)
+    if(result.doc)record.updatedAt=result.doc.updatedAt
+  }
   await view(404)
   await submit('未开启',404)
   await patch({commentsEnabled:true},true)
@@ -64,7 +67,10 @@ export async function commentTest({base,folder,request,phone,bob,admin,pw,conten
   assert.equal((await view()).items.length,0)
   assert(!(await request(url)).includes(rootText))
   await submit('待审核不可回复',404,null,{parent:root.id})
+  await request('/api/comments/'+root.id,phone.token,'PATCH',{status:'approved'},428)
+  const stale={...root}
   await moderate(root,'approved',phone,200,{post:999,owner:bob.user.id,kind:'author',message:'替换正文',nickname:'假名'})
+  await moderate(stale,'hidden',admin,409)
   const visible=await view()
   assert.equal(visible.items[0].message,rootText)
   assert.equal(visible.items[0].kind,'visitor')
@@ -141,6 +147,8 @@ export async function commentTest({base,folder,request,phone,bob,admin,pw,conten
   await patch({newReadingPassword:rotated})
   const newPass=await unlock({action:'password',password:rotated})
   assert.equal((await view(200,newPass)).items.length,0)
+  await submit('密码读者来信',201,newPass)
+  await submit('密码读者来信',409,newPass)
   await view(404,newPass,'&parent='+oldPassRoot)
   await submit('试图回复旧版',404,newPass,{parent:oldPassRoot})
   await view(404,pass)
@@ -174,7 +182,7 @@ export async function commentTest({base,folder,request,phone,bob,admin,pw,conten
   await view(404,phone)
   await submit('已撤稿',404)
   console.log('PASS draft isolation, closed comments, link/password revocation, restricted-to-public isolation and withdrawal')
-  if(['1','comments'].includes(process.env.SITE_BROWSER)){
+  if(['1','comments','consistency'].includes(process.env.SITE_BROWSER)){
     const { commentBrowser }=await import('./comments-browser.mjs')
     await commentBrowser({base,folder,pw,request,phone,article:other})
   }

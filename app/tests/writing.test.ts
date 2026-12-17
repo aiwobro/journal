@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { batchError, checkRevision, serializePostWrite } from '../src/writing.ts'
+import { batchError, checkRevision } from '../src/writing.ts'
+import { inContentWrite, serializePostWrite } from '../src/writeQueue.ts'
 
 test('require exact revision and reject invalid or non-advancing timestamps', () => {
   const base='2024-01-01T00:00:00.000Z'
@@ -24,6 +25,30 @@ test('the entire write is serialized, including failure recovery', async () => {
   await assert.rejects(first,/conflict/)
   await second
   assert.deepEqual(events,[1,2,3])
+})
+
+test('server bundles share one queue; nested and detached work cannot inherit a permanent lease', async () => {
+  const other = await import(new URL('../src/writeQueue.ts?another-bundle',import.meta.url).href)
+  const events: string[]=[]
+  let release!: () => void
+  const wait=new Promise<void>(resolve=>{release=resolve})
+  let delayed!: Promise<boolean>
+  assert.equal(inContentWrite(),false)
+  const first=serializePostWrite(async()=>{
+    assert.equal(other.inContentWrite(),true)
+    delayed=wait.then(()=>inContentWrite())
+    await assert.rejects(other.serializePostWrite(async()=>{}),/嵌套/)
+    events.push('first')
+  })
+  const second=other.serializePostWrite(async()=>{
+    assert.equal(inContentWrite(),true)
+    release()
+    events.push('second')
+  })
+  await Promise.all([first,second])
+  assert.equal(await delayed,false)
+  assert.equal(inContentWrite(),false)
+  assert.deepEqual(events,['first','second'])
 })
 
 test('preflight the full photo selection before uploading any file', () => {

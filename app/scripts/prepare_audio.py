@@ -97,6 +97,8 @@ def metadata(src, fmt, size, probe, dest):
 
 
 def prepare(folder, key, kind, expected):
+    if folder.resolve(strict=True) != folder:
+        sys.exit(2)
     # Same local cross-process lock as video processing, including across Next bundles.
     lock = os.open(folder.parent.parent, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -147,7 +149,9 @@ def prepare(folder, key, kind, expected):
     length = os.fstat(clean.fileno()).st_size
     total = length + os.fstat(tags.fileno()).st_size
     items = list(folder.iterdir())
-    if not 0 < length <= LIMIT or len(items) >= 3000 or sum(p.stat().st_size for p in items)+total+4096 > 1024*MiB or shutil.disk_usage(folder).free < 2*1024*MiB:
+    if any(p.is_symlink() for p in items):
+        sys.exit(2)
+    if not 0 < length <= LIMIT or len(items) >= 3000 or sum(p.stat().st_size for p in items)+total+4096 > 1024*MiB or shutil.disk_usage(folder).free <= 3*1024*MiB+total+4096:
         sys.exit(3)
     values = {k.lower():v for k,v in original['format'].get('tags',{}).items()}
     label = str(values.get('title',''))[:100]

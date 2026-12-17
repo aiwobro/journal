@@ -174,17 +174,30 @@ def process(src, key, size, available):
 def main(folder, action, key, size, index):
     size, index = int(size), int(index)
     require(0 < size <= LIMIT and re.fullmatch('[0-9a-f]{64}',key))
+    require(Path(folder).resolve(strict=True) == Path(folder))
     os.chdir(folder)
     if action == 'finish':
         take('../..')  # same inode as the audio import lock
     take('.')          # quota, offsets and commit are serialized per author
-    if Path(key+'.json').is_file():
-        return json.loads(Path(key+'.json').read_text())
     vault = Path('originals')
     vault.mkdir(mode=0o700, exist_ok=True)
+    require(not vault.is_symlink() and vault.is_dir())
+    # All files used for restart, resume or replacement must be private regular files.
+    for target in [*(Path(key+'.'+suffix) for suffix in ('json','pending','plan','mp4','poster','thumb')),
+                   vault / (key+'.original')]:
+        require(not target.is_symlink() and (not target.exists() or
+                (target.is_file() and target.stat().st_nlink == 1)))
+    manifest = Path(key+'.json')
+    if manifest.exists():
+        require(manifest.stat().st_size <= 8192)
+        record = json.loads(manifest.read_text())
+        require(record.get('key') == key and record.get('size') == size)
+        return record
     entries = [*Path('.').iterdir(), *vault.iterdir()]
+    require(all(not p.is_symlink() for p in entries))
     plan = Path(key+'.plan')
     original = vault / (key+'.original')
+    require(not plan.exists() or plan.stat().st_size <= 9600)
     require(len(entries) < 6000 and shutil.disk_usage('.').free > 3*1024*MiB+LIMIT, 3)
     used = sum(p.stat().st_size for p in entries)
     count = math.ceil(size/CHUNK)

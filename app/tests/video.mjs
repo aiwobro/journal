@@ -58,12 +58,19 @@ export async function videoTest({base,folder,request,phone,bob,admin,pw,content,
   assert.equal((await task.send('chunk&index=0',task.parts[0])).next,1)
   assert.equal((await task.start()).next,1)
   const privateURL=studio+'?owner='+owner+'&key='+task.key
-  assert.equal((await fetch(privateURL+'&original=1',{headers:auth})).status,404)
+  for(const method of ['GET','HEAD'])for(const part of ['original','play','poster']){
+    const unfinished=await fetch(privateURL+'&'+part+'=1',{method,headers:{...auth,range:'bytes=0-1'}})
+    assert.equal(unfinished.status,404)
+    assert(!unfinished.headers.has('content-range')&&!unfinished.headers.has('x-video-bytes'))
+  }
   const avc=await task.upload()
   assert.equal(avc.key,task.key);assert(avc.audio&&!avc.converted&&avc.width===640)
   assert.equal((await task.send('start',task.hashes,201)).key,avc.key)
   const original=await fetch(privateURL+'&original=1',{headers:auth})
   assert.match(original.headers.get('content-disposition'),/attachment/)
+  const partial=await fetch(privateURL+'&original=1',{headers:{...auth,range:'bytes=10-99'}})
+  assert.equal(partial.status,206)
+  assert(data.subarray(10,100).equals(Buffer.from(await partial.arrayBuffer())))
   assert(data.equals(Buffer.from(await original.arrayBuffer())))
   for(const suffix of ['','&original=1','&poster=1','&play=1']){
     for(const method of ['HEAD','GET'])for(const headers of [{},{authorization:'JWT '+bob.token}]){

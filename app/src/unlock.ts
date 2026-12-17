@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { cookieName, isWriter, publishedGate } from './published'
-import { acceptsInvite, attemptBudget, invitation, issue, lifetime, matches } from './readingAccess'
+import { acceptsInvite, invitation, issue, lifetime, matches } from './readingAccess'
 
 import { momentGate } from './publishedMoment'
 import { travelGate } from './publishedTravel'
@@ -11,7 +11,7 @@ import { videoGate } from './publishedVideo'
 import { musicGate } from './publishedMusic'
 import { albumGate } from './publishedAlbum'
 
-const take = attemptBudget()
+import { limits } from './routeLimits'
 function reply(status: number, data = {}) {
   return NextResponse.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } })
 }
@@ -37,7 +37,7 @@ export async function unlock(request: Request, id: string, resource: import("./r
     return reply(200, { key: invitation(post, secret) })
   }
   if (input.action === 'password' && post.visibility === 'password') {
-    if (!take(resource+':'+post.id)) return reply(429)
+    if (!limits.passwords(resource+':'+post.id)) return reply(429)
     const ok = await matches(input.password, post.readingDigest)
     if (ok === null) return reply(429)
     if (!ok) return reply(403)

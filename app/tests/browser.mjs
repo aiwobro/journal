@@ -8,6 +8,7 @@ export async function browserTest({ base, folder, id, password, published }) {
     executablePath: process.env.CHROME_BIN || undefined, args: ['--disable-dev-shm-usage'],
   })
   const faults = []
+  let uploaded
   const shot = async (page, name, photoCount) => {
     const badImages = await page.evaluate(async () => {
       await document.fonts.ready
@@ -100,13 +101,15 @@ export async function browserTest({ base, folder, id, password, published }) {
           ])
           assert.equal(response.status(),201)
           assert.equal(saved.status(),200)
-          await page.locator('[contenteditable=true] img[src*="peak.webp"]').waitFor()
+          uploaded=(await response.json()).doc.filename
+          assert.match(uploaded,/^[a-f0-9-]{36}\.webp$/)
+          await page.locator('[contenteditable=true] img[src*="'+uploaded+'"]').waitFor()
           await page.waitForFunction(()=>!document.querySelector('.doc-controls')?.textContent.includes('保存中'))
           await page.getByText('成功创建 图片',{exact:true}).waitFor({state:'hidden'})
           await shot(page,'uploaded',3)
           console.log('PASS mobile toolbar → file input → draft autosave')
         } else {
-          await page.locator('[contenteditable=true] img[src*="peak.webp"]').waitFor()
+          await page.locator('[contenteditable=true] img[src*="'+uploaded+'"]').waitFor()
           assert((await page.locator('[contenteditable=true]').first().innerText()).includes('等太阳越过山脊，我们沿着湖边的小路走回去。'))
           await shot(page,'desktop',3)
         }
