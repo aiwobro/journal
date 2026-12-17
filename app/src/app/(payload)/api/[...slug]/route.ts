@@ -1,9 +1,8 @@
 import config from '@payload-config'
 import { validAdminWrite } from '../../../../adminAuth'
-import { serializePostWrite } from '../../../../writing'
+import { contentQueue, serializePostWrite } from '../../../../writeQueue'
 import { REST_DELETE, REST_GET, REST_OPTIONS, REST_PATCH, REST_POST, REST_PUT } from '@payloadcms/next/routes'
 
-let pending = 0
 let memberWrites = Promise.resolve()
 let membersPending = 0
 const busy = () => Response.json({ message: '写入繁忙，请稍后重试。' }, { status: 503 })
@@ -37,10 +36,10 @@ function guarded(handler: Handler): Handler {
       if (login && response.status === 401) {
         response = Response.json({ errors: [{ message: '登录失败，请检查账号和密码或稍后再试。' }] }, { status: 401 })
       }
-    } else if (write && ['posts','albums','music','videos','places','trips','moments','media'].includes(collection)) {
-      if (pending >= (collection === 'media' ? 3 : 12)) return busy()
-      pending++
-      try { response = await serializePostWrite(run) } finally { pending-- }
+    } else if (write && ['posts','albums','music','videos','places','trips','moments','media','comments','letters'].includes(collection)) {
+      if (contentQueue.pending >= (collection === 'media' ? 3 : 12)) return busy()
+      contentQueue.pending++
+      try { response = await serializePostWrite(run) } finally { contentQueue.pending-- }
     } else {
       response = await run()
     }

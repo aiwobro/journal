@@ -2,7 +2,8 @@ import { createHmac } from 'node:crypto'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { relationshipID } from '../../../../access'
-import { commentBudget, commentError } from '../../../../commentRules'
+import { limits } from '../../../../routeLimits'
+import { commentError } from '../../../../commentRules'
 import { insertLetter, letterWriter, readLetters } from '../../../../guestbook'
 
 function reply(status:number,data:object = {}) {
@@ -20,9 +21,7 @@ export async function GET(request:Request) {
   return reply(200,data)
 }
 
-const visitors = commentBudget()
-const writers = commentBudget()
-let pending = 0
+const budgetState = limits.letters
 export async function POST(request:Request) {
   const host = request.headers.get('host')
   const site = request.headers.get('sec-fetch-site')
@@ -31,8 +30,8 @@ export async function POST(request:Request) {
   if (request.headers.get('content-type') !== 'application/json') return reply(415)
   const size = Number(request.headers.get('content-length'))
   if (!size || size > 8192) return reply(413)
-  if (pending >= 4) return reply(429)
-  pending++
+  if (budgetState.pending >= 4) return reply(429)
+  budgetState.pending++
   try {
     const data = await request.json().catch(()=>null)
     if (!data || typeof data.message !== 'string' || data.website ||
@@ -53,11 +52,11 @@ export async function POST(request:Request) {
     const {secret} = await getPayload({config})
     const digest = createHmac('sha256',secret)
       .update(JSON.stringify(['guestbook',parent,staff?.id,message.normalize('NFKC').replace(/\s+/gu,'')])).digest('hex')
-    const budget = (staff ? writers : visitors)(parent ?? 0,digest)
+    const budget = (staff ? budgetState.writers : budgetState.visitors)(parent ?? 0,digest)
     if (budget === 'duplicate') return reply(409,{error:'相同内容刚刚提交过，请勿重复发送。'})
     if (budget !== 'ok') return reply(429)
     const saved = await insertLetter(nickname,message,staff?.kind ?? 'visitor',parent ?? undefined)
     if (!saved) return reply(parent ? 404 : 429)
     return reply(201,staff ? {status:'approved',reply:saved} : {status:'pending'})
-  } finally { pending-- }
+  } finally { budgetState.pending-- }
 }

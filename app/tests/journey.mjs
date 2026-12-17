@@ -277,8 +277,17 @@ async function journey() {
     session.token,'PATCH',{updatedAt:revision,title:'设备'+i,_status:'draft'},[200,409])))
   assert.equal(race.filter(r=>r.doc).length,1)
   assert.equal((await latest()).title,race.find(r=>r.doc).doc.title)
-  console.log('PASS concurrent edits: one winner, stale publish and unpublish rejected')
-  if (['1','sync'].includes(process.env.SITE_BROWSER)) {
+  const sameBase=await latest()
+  const mixed=await Promise.all([phone,admin].map((session,i)=>request(raw+(i?'?draft=true&autosave=true':''),
+    session.token,'PATCH',{updatedAt:sameBase.updatedAt,title:'混合写入'+i,_status:i?'draft':'published'},[200,409])))
+  assert.equal(mixed.filter(r=>r.doc).length,1)
+  const winner=mixed.find(r=>r.doc).doc
+  assert.equal((await latest()).title,winner.title)
+  await request(raw+'?draft=true&autosave=true',laptop.token,'PATCH',
+    {updatedAt:sameBase.updatedAt,title:'延迟到达的自动保存',_status:'draft'},409)
+  assert.equal((await latest()).updatedAt,winner.updatedAt)
+  console.log('PASS concurrent edits: one winner, stale publish, unpublish and delayed autosave rejected')
+  if (['1','sync','consistency'].includes(process.env.SITE_BROWSER)) {
     const { audio }=await import('./music.mjs')
     fs.mkdirSync(folder+'/sync')
     const clip=await fetch(base+'/studio-audio',{method:'POST',headers:{authorization:'JWT '+phone.token,origin:base,
@@ -348,7 +357,8 @@ async function journey() {
   const { likeTest } = await import('./likes.mjs')
   await likeTest({base,folder,request,phone,bob,admin,content,secret,testSecret:siteSecret(common.PAYLOAD_SECRET,folder)})
   const { guestbookTest } = await import('./guestbook.mjs')
-  await guestbookTest({base,folder,request,phone,bob,admin,adminPassword,pw})
+  await guestbookTest({base,folder,request,phone,bob,admin,adminPassword,pw,login})
+  if (process.env.SITE_BROWSER==='consistency') return
   const { albumTest } = await import('./albums.mjs')
   await albumTest({base,request,phone,bob,admin,pw,secret,image,boat,forest,content})
   const {musicTest}=await import('./music.mjs')

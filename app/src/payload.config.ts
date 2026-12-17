@@ -19,6 +19,7 @@ import { comments } from './comments'
 import { letters } from './letters'
 import { newDigest, validDigest, validPassword } from './readingAccess'
 import { filmIDs, formatError, languages } from './structure'
+import { guardMutation } from './mutationHooks'
 import { checkRevision, conflictMessage } from './writing'
 import { uploadSpace } from './storageSpace'
 import { siteSecret } from './siteSecret'
@@ -104,7 +105,7 @@ const media: CollectionConfig = {
   access: { read: own(), create: signedIn, update: () => false, delete: () => false },
   disableDuplicate: true,
   hooks: {
-    beforeOperation: [async ({ operation, req, args }) => {
+    beforeOperation: [guardMutation, async ({ operation, req, args }) => {
       if (operation !== 'create' || !req.user) return
       args.overwriteExistingFiles = false
       const file = req.file
@@ -157,7 +158,7 @@ async function checkImages(req: PayloadRequest, author: number, images: Set<numb
 }
 
 const editionHooks: NonNullable<CollectionConfig['hooks']> = {
-    beforeOperation: [({ operation, args, req }) => {
+    beforeOperation: [guardMutation, ({ operation, args, req }) => {
       // Capture the submitted revision before defaults or partial updates are merged.
       if (operation === 'update' || operation === 'create') req.context.restoringPost = false
       if (operation === 'update') req.context.postBase = args.data?.updatedAt

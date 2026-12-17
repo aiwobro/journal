@@ -1,5 +1,6 @@
 import type { CollectionConfig } from 'payload'
 import { adminOnly } from './access'
+import { moderationHooks } from './mutationHooks'
 
 // This inbox is site-wide. Article ownership must never grant moderation access.
 const fixed = { access:{ update:()=>false }, admin:{ readOnly:true } } as const
@@ -7,7 +8,8 @@ export const letters: CollectionConfig = {
   slug:'letters', labels:{ singular:'留言', plural:'留言审核' },
   admin:{ useAsTitle:'nickname', hideAPIURL:true, defaultColumns:['status','nickname','kind','message','createdAt'] },
   access:{ read:adminOnly, update:adminOnly, create:()=>false, delete:()=>false },
-  defaultSort:'-createdAt', disableDuplicate:true, lockDocuments:false,
+  defaultSort:'-createdAt', disableDuplicate:true, disableBulkEdit:true, lockDocuments:false,
+  hooks: moderationHooks,
   indexes:[{fields:['status','parent']}],
   fields:[
     { name:'status', label:'审核状态', type:'select', required:true, defaultValue:'pending',

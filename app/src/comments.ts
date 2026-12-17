@@ -1,5 +1,6 @@
 import type { CollectionConfig, Field } from 'payload'
 import { own } from './access'
+import { moderationHooks } from './mutationHooks'
 
 // No public REST writes. The reader route derives article, owner, identity and state.
 const fixed = { access: { update: () => false }, admin: { readOnly: true } } as const
@@ -21,7 +22,8 @@ const fields: Field[] = [
 export const comments: CollectionConfig = {
   slug:'comments', labels: { singular:'评论', plural:'评论审核' },
   admin: { useAsTitle:'nickname', hideAPIURL:true, defaultColumns:['status','post','nickname','message','createdAt'] },
-  defaultSort:'-createdAt', disableDuplicate:true, lockDocuments:false,
+  defaultSort:'-createdAt', disableDuplicate:true, disableBulkEdit:true, lockDocuments:false,
+  hooks: moderationHooks,
   indexes: [{ fields:['post','owner','scope','status','parent'] }, { fields:['post','status'] }],
   access: { read:own(), update:own(), create:()=>false, delete:()=>false },
   fields,
