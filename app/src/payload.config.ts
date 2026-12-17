@@ -20,6 +20,7 @@ import { letters } from './letters'
 import { newDigest, validDigest, validPassword } from './readingAccess'
 import { filmIDs, formatError, languages } from './structure'
 import { checkRevision, conflictMessage } from './writing'
+import { uploadSpace } from './storageSpace'
 import { siteSecret } from './siteSecret'
 import { adminCookies, origin, safeError, validMemberPassword } from './adminAuth'
 import { adminOnly, postImageIDs, postPhotoLimit, own, relationshipID, setOwner, signedIn } from './access'
@@ -108,6 +109,7 @@ const media: CollectionConfig = {
       args.overwriteExistingFiles = false
       const file = req.file
       if (!file?.data?.length || file.data.length > 12 * 1024 ** 2) throw new APIError('请选择不超过 12 MiB 的照片。', 400)
+      if (!await uploadSpace(dataDir, 'photo')) throw new APIError('暂时无法确认有足够的存储空间，请联系管理员。', 507)
       const info = await sharp(file.data, { limitInputPixels: 50000000 }).metadata().catch(() => null)
       if (!info || !['jpeg', 'png', 'webp'].includes(info.format) || (info.pages ?? 1) > 1 ||
           info.width * info.height > 50000000) throw new APIError('仅支持 5000 万像素以内的静态照片。', 400)

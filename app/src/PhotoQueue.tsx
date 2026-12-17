@@ -27,6 +27,7 @@ export function PhotoQueue({ insert, scope, limit, left, available, editable = (
       method: 'POST', body: form, headers: { 'X-Writer': String(user?.id) },
       signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
     })
+    if (response.status === 507) throw new Error('storage')
     if (!response.ok) throw new Error()
     return relationshipID((await response.json()).doc)
   }
@@ -62,11 +63,12 @@ export function PhotoQueue({ insert, scope, limit, left, available, editable = (
       }
       setPending(undefined)
       setMessage((scope === '每篇' ? '已在文末插入 ' : '已添加 ') + (added + files.length) + ' 张照片。')
-    } catch {
+    } catch (error) {
       if (!task.signal.aborted) {
         setPending({ files: files.slice(index), added: added + index, firstID })
         setMessage('已插入 ' + (added + index) + ' 张，剩余 ' + (files.length-index) + ' 张未插入。' +
           (firstID ? '当前照片已上传，请腾出额度后重试，无需重新上传。' :
+            error instanceof Error && error.message === 'storage' ? '存储空间不足或暂不可用，请联系管理员后重试。' :
             quotaChanged ? '可用张数已变化，请检查剩余额度。' : '请检查网络及图片库。'))
       }
     } finally {

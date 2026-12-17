@@ -147,7 +147,7 @@ def prepare(folder, key, kind, expected):
     length = os.fstat(clean.fileno()).st_size
     total = length + os.fstat(tags.fileno()).st_size
     items = list(folder.iterdir())
-    if not 0 < length <= LIMIT or len(items) >= 3000 or sum(p.stat().st_size for p in items)+total+4096 > 1024*MiB or shutil.disk_usage(folder).free < 2*1024*MiB:
+    if not 0 < length <= LIMIT or len(items) >= 3000 or sum(p.stat().st_size for p in items)+total+4096 > 1024*MiB or shutil.disk_usage(folder).free <= 3*1024*MiB+total+4096:
         sys.exit(3)
     values = {k.lower():v for k,v in original['format'].get('tags',{}).items()}
     label = str(values.get('title',''))[:100]

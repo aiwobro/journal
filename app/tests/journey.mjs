@@ -32,7 +32,9 @@ await new Promise(resolve=>portPicker.close(resolve))
 const base='http://127.0.0.1:'+port
 // Simulate a fixed HTTPS origin at the application boundary; transport stays loopback.
 const adminOrigin=process.env.SITE_BROWSER==='auth'?'https://admin.example.test':base
-const server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p',String(port)],{
+const storageTest=process.env.SITE_BROWSER==='storage'
+const preload=storageTest?['--import','./tests/low-space.mjs']:[]
+const server=spawn(process.execPath,[...preload,'node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p',String(port)],{
   env:{...common,NODE_ENV:'production',SITE_ADMIN_ORIGIN:adminOrigin},stdio:['ignore','inherit','inherit'],
 })
 const mem=()=>Math.round(Number(fs.readFileSync('/proc/'+server.pid+'/status','utf8').match(/VmRSS:\s+(\d+)/)[1])/1024)
@@ -101,6 +103,22 @@ async function journey() {
   if(process.env.SITE_BROWSER==='history'){
     const {historyTest}=await import('./history.mjs')
     return historyTest({request,phone,bob})
+  }
+  if(storageTest){
+    const form=new FormData()
+    form.append('_payload','{}')
+    form.append('file',new Blob([fs.readFileSync('../samples/lake.jpg')],{type:'image/jpeg'}),'example.jpg')
+    await request('/api/media',phone.token,'POST',form,507)
+    assert.equal((await request('/api/media',phone.token)).totalDocs,0)
+    const headers={origin:base,'content-type':'application/octet-stream','x-audio-format':'mp3','x-writer':String(phone.user.id)}
+    for(const [auth,status] of [[{},403],[{authorization:'JWT '+phone.token},507]]){
+      const res=await fetch(base+'/studio-audio',{method:'POST',headers:{...headers,...auth},body:Buffer.alloc(512)})
+      assert.equal(res.status,status)
+    }
+    assert(!fs.existsSync(path.join(folder,'audio',String(phone.user.id))))
+    await request('/api/posts?draft=true',phone.token,'POST',{title:'低余量仍可保留文字',body:content('正文'),_status:'draft'},201)
+    console.log('PASS low-space guards: media rejected before write, auth first, text draft still saved')
+    return
   }
   async function addImage(key,alt) {
     const form=new FormData()

@@ -4,7 +4,8 @@ import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { getPayload } from 'payload'
-import config from '@payload-config'
+import config, { dataDir } from '@payload-config'
+import { uploadSpace } from '../../../storageSpace'
 import { relationshipID } from '../../../access'
 import { library, playback, sound, soundDir } from '../../../soundLibrary'
 import { audioResponse } from '../../../audioStream'
@@ -50,6 +51,7 @@ export async function POST(request:Request) {
   if (importing) return reply(503)
   importing = true
   try {
+    if (!await uploadSpace(dataDir, 'audio')) return reply(507)
     const dir = soundDir(user.id)
     await mkdir(dir,{recursive:true,mode:0o700})
     const key = randomBytes(16).toString('hex')
