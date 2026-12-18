@@ -34,11 +34,20 @@ import { DateField as DateField_6b94ee48d211ce7dbf4c941b999de742 } from '../../.
 import { ReviewField as ReviewField_6b94ee48d211ce7dbf4c941b999de742 } from '../../../MomentField'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 
-import { StoragePanel } from '../../../StoragePanel'
+import { StudioList } from '../../../StudioList'
+import { StudioDashboard } from '../../../StudioDashboard'
+import { StudioActions, StudioAvatar, StudioNav } from '../../../StudioNav'
+import { LoginIntro, Mountain } from '../../../StudioIcons'
 
 /** @type import('payload').ImportMap */
 export const importMap = {
-  "./StoragePanel#StoragePanel": StoragePanel,
+  "./StudioNav#StudioNav": StudioNav,
+  "./StudioNav#StudioAvatar": StudioAvatar,
+  "./StudioNav#StudioActions": StudioActions,
+  "./StudioIcons#LoginIntro": LoginIntro,
+  "./StudioIcons#Mountain": Mountain,
+  "./StudioList#StudioList": StudioList,
+  "./StudioDashboard#StudioDashboard": StudioDashboard,
   "./WritingStatus#WritingStatus": WritingStatus_35a1b3bc47a6e2f7798a1662b4640f97,
   "./ReadingControls#ReadingControls": ReadingControls_ae32eb65c541fb430f2edbabbab5ac3e,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalCell": RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e,

@@ -1,6 +1,7 @@
 import config from '@payload-config'
 import { getPayload } from 'payload'
 import { RootPage, generatePageMetadata } from '@payloadcms/next/views'
+import { showStudioList } from '../../../../studioLists'
 import { RestoreDraft } from '../../../../RestoreDraft'
 import { importMap } from '../importMap.js'
 
@@ -30,7 +31,12 @@ export default async function Page(props: Props) {
   const [page, slug, id, section, version] = (await props.params).segments ?? []
   if (page === 'forgot') return <main><h1>找回密码</h1><p>未开放邮件找回，请联系管理员重设密码。</p><a href="/admin/login">返回登录</a></main>
   const creating = page === 'collections' && id === 'create' && works.includes(slug)
-  const view = await RootPage({ config: creating ? createView(slug) : config, importMap, ...props })
+  // The collection list override runs *after* Payload passes full docs to ListQueryProvider.
+  // Route only stand-alone lists to a server view, retaining the public admin URLs, native
+  // advanced view, drawers and all document routes (including the create guard above).
+  const studio = page === 'collections' && !id && showStudioList(slug, await props.searchParams)
+  const params = studio ? Promise.resolve({ segments: ['studio-list', slug] }) : props.params
+  const view = await RootPage({ config: creating ? createView(slug) : config, importMap, ...props, params })
   if (page === 'collections' && section === 'versions' && /^[1-9]\d*$/.test(id) && /^[1-9]\d*$/.test(version) &&
       works.includes(slug)) {
     return <>{view}<RestoreDraft key={slug + ':' + id + ':' + version} slug={slug} id={id} version={version} /></>

@@ -23,7 +23,7 @@ function Overview({ report }: { report: Report }) {
     <p>统计于 {when(at)} · 快照不随编辑更新。1 分钟内复用，翻页有效期 15 分钟。</p>
     {!!(problems.unsafe || problems.references) && <p className="storage-warning">扫描不完整：跳过 {problems.unsafe || 0} 个不安全文件或目录，{problems.references || 0} 处引用无法解析。统计仅供排查，不能据此清理。</p>}
     {!!problems.links && <p className="storage-warning">有 {problems.links} 处作品关联无法核实，未沿这些关联推算使用情况。</p>}
-    <div className="storage-grid">
+    <div className="storage-grid storage-overview">
       <div>网站数据（已计入）<strong>{size(total)}</strong>数据库及媒体文件大小，不含程序、日志、备份及内存缓存。</div>
       <div>所在磁盘可用（全机共享）<strong>{disk ? size(disk.available) : '未知'}</strong>
         {disk ? <>需保留 {size(disk.reserve)}，超出余量 {size(Math.max(0, disk.available - disk.reserve))}</> : '无法读取磁盘余量。'}</div>
@@ -36,7 +36,8 @@ function Overview({ report }: { report: Report }) {
         const bucket = report.categories[k] ?? { bytes: 0, count: 0 }
         if (!bucket.count && !previous?.categories[k]) return null
         return <p key={k}>{categories[k]} · {bucket.count} 个文件 · {size(bucket.bytes)} · {total ? (100 * bucket.bytes / total).toFixed(1) : 0}%
-          {previous && ' · ' + change(bucket.bytes - (previous.categories[k]?.bytes ?? 0))}</p>
+          {previous && ' · ' + change(bucket.bytes - (previous.categories[k]?.bytes ?? 0))}
+          <progress aria-label={categories[k] + '占比'} value={bucket.bytes} max={total || 1} /></p>
       })}
     </details>
   </>
