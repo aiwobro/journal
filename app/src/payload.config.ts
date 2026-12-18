@@ -160,7 +160,7 @@ const media: CollectionConfig = {
       const photo = doc as Media | undefined
       if (!req.user || !photo || photo.filename !== params.filename ||
           (req.method !== 'GET' && req.method !== 'HEAD')) return mediaError()
-      return photoFile(dataDir, photo)
+      return photoFile(dataDir, photo, req.query?.studio === 'thumb')
     }],
     mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
     formatOptions: { format: 'webp', options: { quality: 84 } },
@@ -478,8 +478,14 @@ export default buildConfig({
     sendEmail: async () => { throw new Error('邮件发送未启用') },
   }),
   admin: {
-    user: 'users', avatar: 'default', dateFormat: 'yyyy-MM-dd HH:mm',
-    components: { beforeDashboard: ['./StoragePanel#StoragePanel'] },
+    user: 'users', avatar: { Component: './StudioNav#StudioAvatar' }, dateFormat: 'yyyy-MM-dd HH:mm',
+    components: {
+      Nav: './StudioNav#StudioNav',
+      actions: ['./StudioNav#StudioActions'],
+      beforeLogin: ['./StudioIcons#LoginIntro'],
+      graphics: { Icon: './StudioIcons#Mountain' },
+      views: { dashboard: { Component: './StudioDashboard#StudioDashboard' } },
+    },
     importMap: { baseDir: src }, meta: { titleSuffix: ' · 山外手记' },
   },
   i18n: { supportedLanguages: { zh }, fallbackLanguage: 'zh' },
