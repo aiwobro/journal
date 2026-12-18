@@ -1,5 +1,7 @@
 // The same mountain mark and line icons as the offline studio mockup.
 const symbols = {
+  list: 'M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11',
+  grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   home: 'M3 3h7v8H3zM14 3h7v5h-7zM3 15h7v6H3zM14 12h7v9h-7z',
   book: 'M12 6Q8 3 2 5v14q5-2 10 1 5-3 10-1V5q-6-2-10 1v14',
   image:

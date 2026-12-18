@@ -64,6 +64,7 @@ export function StudioAvatar() {
 
 export function StudioActions() {
   const path = usePathname()
+  if (/^\/admin\/collections\/[^/]+$/.test(path)) return <div className="sw-actions"><Appearance /></div>
   if (path !== '/admin') return null
   return (
     <div className="sw-actions">
@@ -154,19 +155,21 @@ export function StudioNav({ visibleEntities }: { visibleEntities: VisibleEntitie
   )
 }
 
-export function StudioCover({ filename }: { filename?: string }) {
+export function StudioCover({ filename, poster, icon = 'book' }: { filename?: string; poster?: string; icon?: StudioSymbol }) {
+  const src = filename ? '/api/media/file/' + encodeURIComponent(filename) + '?studio=thumb' : poster
   return (
     <span className="sw-cover">
-      <Glyph name="book" size={24} />
-      {filename && (
+      <Glyph name={icon} size={24} />
+      {src && (
         <img
           alt=""
           loading="lazy"
           decoding="async"
-          src={'/api/media/file/' + encodeURIComponent(filename) + '?studio=thumb'}
-          key={filename}
+          src={src}
+          key={src}
           onError={(event) => {
             event.currentTarget.hidden = true
+            event.currentTarget.parentElement?.setAttribute('aria-label', '预览不可用')
           }}
         />
       )}

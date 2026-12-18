@@ -106,7 +106,7 @@ const ownMedia = own()
 const media: CollectionConfig = {
   slug: 'media',
   labels: { singular: '图片', plural: '图片库' },
-  admin: { hideAPIURL: true },
+  admin: { hideAPIURL: true, listSearchableFields: ['alt'] },
   access: {
     // A bare true skips Payload's filename lookup. Require a registered
     // document even for admins; never serve orphaned or partial writes.
@@ -293,7 +293,7 @@ const checkSoundtrack: CollectionBeforeChangeHook = async ({req,data,originalDoc
 
 const music: CollectionConfig = {
   slug:'music', labels:{singular:'音乐',plural:'音乐'},
-  admin:{useAsTitle:'title',hideAPIURL:true,defaultColumns:['title','artist','visibility','owner','_status','updatedAt'],
+  admin:{useAsTitle:'title',hideAPIURL:true,listSearchableFields:['title','artist'],defaultColumns:['title','artist','visibility','owner','_status','updatedAt'],
     components:{edit:{UnpublishButton:'./WritingStatus#Unpublish'}}},
   access:{read:own(),create:signedIn,update:own(),readVersions:own('version.owner'),delete:()=>false},
   versions:{drafts:{autosave:{interval:1800,showSaveDraftButton:true}},maxPerDoc:30},
@@ -484,7 +484,10 @@ export default buildConfig({
       actions: ['./StudioNav#StudioActions'],
       beforeLogin: ['./StudioIcons#LoginIntro'],
       graphics: { Icon: './StudioIcons#Mountain' },
-      views: { dashboard: { Component: './StudioDashboard#StudioDashboard' } },
+      views: {
+        dashboard: { Component: './StudioDashboard#StudioDashboard' },
+        studioList: { Component: './StudioList#StudioList', path: '/studio-list/:slug', exact: true },
+      },
     },
     importMap: { baseDir: src }, meta: { titleSuffix: ' · 山外手记' },
   },

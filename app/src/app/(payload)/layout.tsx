@@ -5,6 +5,7 @@ import { RootLayout, handleServerFunctions } from '@payloadcms/next/layouts'
 import '@payloadcms/next/css'
 import './studio.css'
 import './workspace.css'
+import './catalog.css'
 import { importMap } from './admin/importMap.js'
 
 export const dynamic = 'force-dynamic'

@@ -6,7 +6,7 @@ import { moderationHooks } from './mutationHooks'
 const fixed = { access:{ update:()=>false }, admin:{ readOnly:true } } as const
 export const letters: CollectionConfig = {
   slug:'letters', labels:{ singular:'留言', plural:'留言审核' },
-  admin:{ useAsTitle:'nickname', hideAPIURL:true, defaultColumns:['status','nickname','kind','message','createdAt'] },
+  admin:{ useAsTitle:'nickname', listSearchableFields:['nickname','message'], hideAPIURL:true, defaultColumns:['status','nickname','kind','message','createdAt'] },
   access:{ read:adminOnly, update:adminOnly, create:()=>false, delete:()=>false },
   defaultSort:'-createdAt', disableDuplicate:true, disableBulkEdit:true, lockDocuments:false,
   hooks: moderationHooks,

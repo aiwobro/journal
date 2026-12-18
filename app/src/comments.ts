@@ -21,7 +21,7 @@ const fields: Field[] = [
 
 export const comments: CollectionConfig = {
   slug:'comments', labels: { singular:'评论', plural:'评论审核' },
-  admin: { useAsTitle:'nickname', hideAPIURL:true, defaultColumns:['status','post','nickname','message','createdAt'] },
+  admin: { useAsTitle:'nickname', listSearchableFields:['nickname','message'], hideAPIURL:true, defaultColumns:['status','post','nickname','message','createdAt'] },
   defaultSort:'-createdAt', disableDuplicate:true, disableBulkEdit:true, lockDocuments:false,
   hooks: moderationHooks,
   indexes: [{ fields:['post','owner','scope','status','parent'] }, { fields:['post','status'] }],
