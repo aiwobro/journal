@@ -47,7 +47,7 @@ function Block({fields:f}:{fields:Record<string,unknown>}) {
   return null
 }
 
-export function Prose({nodes,resolve,films=[]}:{films?:Film[];nodes:StoryNode[];resolve:(node:StoryNode)=>Photo|undefined}) {
+export function Prose({nodes,resolve,films=[],preview=false}:{preview?:boolean;films?:Film[];nodes:StoryNode[];resolve:(node:StoryNode)=>Photo|undefined}) {
   const sections:Section[]=[]
   const photos:Photo[]=[]
   const children=(node:StoryNode):ReactNode=>node.children?.map((n,i)=><Fragment key={i}>{render(n)}</Fragment>)
@@ -74,6 +74,7 @@ export function Prose({nodes,resolve,films=[]}:{films?:Film[];nodes:StoryNode[];
       }
       case 'quote': return <blockquote>{children(n)}</blockquote>
       case 'link': case 'autolink': {
+        if(preview)return <u>{children(n)}</u>
         const url=n.fields?.linkType==='custom' && publicLink(n.fields.url)
         return url?<a href={url} rel="noopener noreferrer" target={n.fields?.newTab?'_blank':undefined}>{children(n)}</a>:children(n)
       }
@@ -94,6 +95,8 @@ export function Prose({nodes,resolve,films=[]}:{films?:Film[];nodes:StoryNode[];
       case 'upload': {
         const photo=resolve(n)
         if(!photo)return null
+        if(preview)return <figure><img loading="lazy" src={photo.src} alt={photo.alt}/>
+          {photo.caption && <figcaption>{photo.caption}</figcaption>}</figure>
         const index=photos.push(photo)-1
         return <figure><a href={photo.src} data-photo={index} aria-label={photo.alt||'查看大图'}>
           <img src={photo.src} alt={photo.alt} width={photo.width} height={photo.height} loading="lazy"/>
@@ -117,5 +120,5 @@ export function Prose({nodes,resolve,films=[]}:{films?:Film[];nodes:StoryNode[];
     }
     body.push(run.length>1?<div key={i} className="gallery" data-count={run.length}>{run}</div>:run[0])
   }
-  return <><ReadingTools sections={sections} photos={photos}/>{body}</>
+  return <>{!preview && <ReadingTools sections={sections} photos={photos}/>}{body}</>
 }

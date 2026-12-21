@@ -1,5 +1,8 @@
 // The same mountain mark and line icons as the offline studio mockup.
 const symbols = {
+  focus: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+  sliders: 'M3 7h5m4 0h9M3 17h9m4 0h5M8 4h4v6H8zM12 14h4v6h-4z',
+  undo: 'M4 5v6h6M4 11l5-5a8 8 0 1 1 0 13',
   list: 'M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11',
   grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   home: 'M3 3h7v8H3zM14 3h7v5h-7zM3 15h7v6H3zM14 12h7v9h-7z',

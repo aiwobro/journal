@@ -3,6 +3,7 @@
 import { LeaveWithoutSaving, useAuth, useDocumentInfo, useForm, useFormBackgroundProcessing, useFormFields,
   useFormModified, useFormProcessing, toast } from '@payloadcms/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { relationshipID } from './access'
 import { conflictMessage } from './writing'
 import { draftAccount } from './localDraft'
@@ -21,7 +22,7 @@ export function WritingStatus() {
 }
 
 function SaveNotice() {
-  const { id, data, uploadStatus, collectionSlug, hasSavePermission } = useDocumentInfo()
+  const { id, data, uploadStatus, collectionSlug, hasSavePermission, mostRecentVersionIsAutosaved, hasPublishedDoc, unpublishedVersionCount } = useDocumentInfo()
   const { user } = useAuth()
   const { submit, getData } = useForm()
   const modified = useFormModified()
@@ -35,6 +36,13 @@ function SaveNotice() {
   const [offline, setOffline] = useState(false)
   const [retrying, setRetrying] = useState(false)
   const [failed, setFailed] = useState(false)
+  // The existing reconnect/idle retry uses Form.submit directly. Payload's Autosave
+  // component only updates its own version flag for requests it submits itself.
+  const [autoResult, setAutoResult] = useState<boolean>()
+  useEffect(() => {
+    if (background) setAutoResult(undefined)
+    else if (foreground && !retrying) setAutoResult(false)
+  }, [foreground, background, retrying])
   const category = useFormFields(([fields]) => fields.category?.value)
   const cover = useFormFields(([fields]) => fields.cover?.value)
   const soundtrack = useFormFields(([fields]) => fields.soundtrack?.value)
@@ -83,6 +91,7 @@ function SaveNotice() {
         method: 'PATCH', overrides: { _status: 'draft' }, skipValidation: true,
         disableSuccessStatus: true, acceptValues: { overrideLocalChanges: false },
       })
+      setAutoResult(result?.res?.ok === true)
       setFailed(!result?.res?.ok)
     } catch { setFailed(true) }
     finally { setRetrying(false) }
@@ -122,7 +131,16 @@ function SaveNotice() {
       title={title} category={category} body={body} cover={cover} soundtrack={soundtrack}
       dirty={modified || failed || !!issue} busy={busy} conflict={conflict} offline={offline} /> : null
 
-  return <>{local}{!local && !id && hasSavePermission && !offline &&
+  const marker = useRef<HTMLSpanElement>(null)
+  const [slot, setSlot] = useState<Element | null>(null)
+  useEffect(() => { setSlot(marker.current?.closest('form')?.querySelector('.sw-sync') ?? null) }, [])
+  const status = conflict ? '版本冲突' : offline ? '离线' : uploadStatus === 'uploading' ? '上传中' :
+    busy ? '正在保存' : issue || (failed && modified) ? '保存未确认' : modified ? '未保存修改' :
+      !id ? '尚未保存' : (autoResult ?? mostRecentVersionIsAutosaved) ? '已自动保存' : '已存服务器'
+  return <><span ref={marker} hidden/>{slot && createPortal(
+    <span data-warn={conflict || offline || !!issue || failed}>{status}
+      {hasPublishedDoc && (modified || data?._status === 'draft' || unpublishedVersionCount > 0) && <small> · 另有草稿</small>}
+    </span>, slot)}{local}{!local && !id && hasSavePermission && !offline &&
     <div className="writing-notice" role="status">新建内容请先保存草稿，之后会自动保存。</div>}{conflict ? <div role="alert" className="writing-notice">
     <strong>发现更新，未覆盖新版</strong>
     <span>{copy ? (savedCopy.missingTrack ? '正文已另存。' : '修改已另存。请打开副本继续写作。') :

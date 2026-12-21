@@ -95,6 +95,7 @@ export async function syncTest({base,folder,id,password,current,laptopEdit,track
     await page.waitForTimeout(900)
     console.log('PASS interrupted draft autosave retried after reconnect')
     const publish=save()
+    page.once('dialog',dialog=>dialog.accept())
     await page.locator('#action-save').tap()
     assert.equal((await publish).status(),200)
     await waitFor(doc=>doc._status==='published')

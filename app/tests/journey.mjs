@@ -146,6 +146,10 @@ async function journey() {
       content('等太阳越过山脊，我们沿着湖边的小路走回去。').root.children[0])
     return result
   }
+  if (process.env.SITE_BROWSER==='studio-editor') {
+    const { studioEditorTest } = await import('./studio-editor.mjs')
+    return studioEditorTest({base,folder,request,phone,bob,image,boat,forest,content,storyBody})
+  }
   if (process.env.SITE_BROWSER==='studio-content') {
     const { studioContentTest } = await import('./studio-content.mjs')
     return studioContentTest({base,folder,request,phone,bob,admin,image,boat,forest,unpublished,content})

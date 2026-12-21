@@ -154,6 +154,8 @@ const media: CollectionConfig = {
     }],
   },
   upload: {
+    adminThumbnail: ({ doc }) => typeof doc.filename === 'string'
+      ? '/api/media/file/' + encodeURIComponent(doc.filename) + '?studio=thumb' : null,
     constructorOptions: { limitInputPixels: 50000000 }, withMetadata: false,
     staticDir: path.join(dataDir, 'media'),
     handlers: [async (req, { doc, params }) => {
@@ -176,9 +178,13 @@ const PhotoBatch = createServerFeature({
   feature: { ClientFeature: './PhotoBatch#PhotoBatchClient' },
 })
 
-const editionFields = (initial: 'private' | 'public'): Field[] => [
+const editionFields = (initial: 'private' | 'public', post = false): Field[] => [
     { name: 'syncStatus', type: 'ui', admin: { components: { Field: './WritingStatus#WritingStatus' } } },
-    { name: 'title', label: '标题', type: 'text', required: true, maxLength: 160 },
+    { name: 'title', label: '标题', type: 'text', required: true, maxLength: 160,
+      admin: post ? { placeholder: '输入手记标题', className: 'sw-write-title' } : {} },
+    ...post ? [{ name: 'publishSettings', type: 'ui' as const, admin: {
+      position: 'sidebar' as const, components: { Field: './StudioEditor#PublishSettings' },
+    } }] : [],
     { name: 'visibility', label: '可见范围', type: 'select', required: true, defaultValue: initial,
       admin: { position: 'sidebar', description: '发布后生效。重新发布会使旧分享链接和访客授权失效。' },
       options: [{ label: '公开', value: 'public' }, { label: '仅链接可见', value: 'link' },
@@ -405,7 +411,10 @@ const posts: CollectionConfig = {
   labels: { singular: '手记', plural: '手记' },
   admin: {
     useAsTitle: 'title', hideAPIURL: true, defaultColumns: ['title', 'category', 'visibility', 'owner', '_status', 'updatedAt'],
-    components: { edit: { UnpublishButton: './WritingStatus#Unpublish' } },
+    components: { edit: {
+      beforeDocumentControls: ['./StudioEditor#EditorTools'],
+      PublishButton: './StudioEditor#ConfirmPublish', UnpublishButton: './WritingStatus#Unpublish',
+    } },
   },
   access: { read: own(), create: signedIn, update: own(), readVersions: own('version.owner'), delete: () => false },
   versions: { drafts: { autosave: { interval: 1800, showSaveDraftButton: true } }, maxPerDoc: 30 },
@@ -432,17 +441,18 @@ const posts: CollectionConfig = {
     }],
   },
   fields: [
-    ...editionFields('public'),
+    ...editionFields('public', true),
     { name: 'category', label: '栏目', type: 'select', required: true, defaultValue: 'life', admin: { position: 'sidebar' },
       options: [{ label: '生活手记', value: 'life' }, { label: '技术笔记', value: 'tech' }, { label: '旅行手记', value: 'travel' }] },
     { name: 'likesEnabled', label: '允许点赞', type: 'checkbox', defaultValue: false,
       admin: { position: 'sidebar', description: '发布后生效，点赞最多保留 30 天。关闭后隐藏，密码或链接手记每次发布重新计数。' } },
     { name: 'commentsEnabled', label: '允许评论', type: 'checkbox', defaultValue: false,
       admin: { position: 'sidebar', description: '发布后生效。访客评论先审核，关闭后隐藏评论区。密码或链接手记每次发布均开始新讨论。' } },
-    { name: 'cover', label: '封面', type: 'upload', relationTo: 'media', admin: { position: 'sidebar' } },
+    { name: 'cover', label: '封面', type: 'upload', relationTo: 'media',
+      admin: { components: { Field: './StudioCoverField#StudioCoverField' } } },
     { name: 'body', label: '正文', type: 'richText', required: true,
       admin: { description: '「＋」可插入照片、视频、表格、代码、提示或折叠内容。连续照片自动组合；点图片编辑图注与地点。' } },
-    { ...soundtrack }, { ...owner },
+    { ...soundtrack, admin: { ...soundtrack.admin, position: 'sidebar' } }, { ...owner },
   ],
 }
 
@@ -500,6 +510,7 @@ export default buildConfig({
   sharp: (input, options) => sharp(input, options).timeout({ seconds: 20 }),
   upload: { requestSizeLimit: 14 * 1024 ** 2, limits: { fileSize: 12 * 1024 ** 2, files: 1 }, abortOnLimit: true },
   editor: lexicalEditor({
+    admin: { placeholder: '从这里开始记录今天的故事……' },
     features: [
       ParagraphFeature(), HeadingFeature({ enabledHeadingSizes: ['h2', 'h3', 'h4'] }),
       BoldFeature(), ItalicFeature(), InlineCodeFeature(), BlockquoteFeature(),
