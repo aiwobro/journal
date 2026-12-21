@@ -1,5 +1,6 @@
 'use client'
 
+import { ReadingPosition } from './ReadingPosition'
 import { useEffect, useRef, useState } from 'react'
 
 export type Section = {id:string; text:string; level:number}
@@ -15,9 +16,10 @@ export function CopyCode({code}:{code:string}) {
   }}>{message}</button>
 }
 
-export function ReadingTools({sections,photos}:{sections:Section[];photos:Photo[]}) {
+export function ReadingTools({sections,photos,bookmark}:{bookmark?:string;sections:Section[];photos:Photo[]}) {
   const progress=useRef<HTMLProgressElement>(null)
   const toc=useRef<HTMLDetailsElement>(null)
+  const [percent,setPercent]=useState(0)
   const [active,setActive]=useState('')
   const [down,setDown]=useState(false)
   const revealSection=()=>{
@@ -29,31 +31,47 @@ export function ReadingTools({sections,photos}:{sections:Section[];photos:Photo[
   }
   useEffect(revealSection,[active])
   useEffect(()=>{
-    const content=document.querySelector('article')!
-    const headings=sections.map(s=>document.getElementById(s.id)).filter(el=>el!==null)
+    const content=progress.current?.closest('article')
+    if(!content)return
+    const headings=Array.from(content.querySelectorAll<HTMLElement>('.prose [id^="section-"]'))
     const desktop=matchMedia('(min-width: 1220px)')
     const expand=()=>{if(toc.current) toc.current.open=desktop.matches}
-    const scroll=()=>{
+    let frame=0
+    const update=()=>{
+      frame=0
       const end=content.getBoundingClientRect().bottom+scrollY-innerHeight
-      if(progress.current) progress.current.value=end<=0 ? 1 : Math.min(1,scrollY/end)
-      setActive(headings.findLast(el=>el.getBoundingClientRect().top<=160)?.id ?? '')
+      const ratio=end<=0?1:Math.max(0,Math.min(1,scrollY/end))
+      if(progress.current) progress.current.value=ratio
+      setPercent(Math.round(ratio*100))
+      let low=0,high=headings.length
+      while(low<high){
+        const mid=(low+high)>>>1
+        if(headings[mid].getBoundingClientRect().top<=160)low=mid+1
+        else high=mid
+      }
+      setActive(headings[low-1]?.id??'')
       setDown(scrollY>innerHeight*.7)
     }
+    const scroll=()=>{if(!frame)frame=requestAnimationFrame(update)}
     const resize=new ResizeObserver(scroll)
     resize.observe(content)
-    expand(); scroll()
+    expand();update()
+    window.addEventListener('resize',scroll)
     window.addEventListener('scroll',scroll,{passive:true})
     desktop.addEventListener('change',expand)
     return ()=>{
       resize.disconnect()
+      cancelAnimationFrame(frame)
+      window.removeEventListener('resize',scroll)
       desktop.removeEventListener('change',expand)
       window.removeEventListener('scroll',scroll)
     }
   },[sections])
   return <>
     <progress className="reading-progress" ref={progress} max="1" aria-label="阅读进度"/>
+    {bookmark&&<ReadingPosition key={bookmark} edition={bookmark} meter={progress}/>}
     {sections.length>0 && <aside className="outline"><details ref={toc} onToggle={revealSection}>
-      <summary>文章目录</summary>
+      <summary>文章目录 <span>{percent}%</span></summary>
       <nav aria-label="文章目录">{sections.map(s=><a key={s.id} href={'#'+s.id} data-level={s.level}
         aria-current={s.id===active ? 'location' : undefined} onClick={()=>{
           if (toc.current && innerWidth<1220) toc.current.open=false

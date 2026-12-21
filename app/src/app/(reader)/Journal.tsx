@@ -54,8 +54,8 @@ export function Journal({ entries, section, page, pages, root = '/' }: JournalPr
   </div>
 }
 
-export function Reading({ post, author, duration, children, likes, comments, root = '/', soundtrack, restricted }: {
-  soundtrack?:ReactNode; restricted?:boolean
+export function Reading({ post, author, duration, children, likes, comments, related, root = '/', soundtrack, restricted }: {
+  soundtrack?:ReactNode; restricted?:boolean; related?:ReactNode
   post: Entry; author: string; duration: number; children: ReactNode; likes?: ReactNode; comments?: ReactNode; root?: string
 }) {
   return <div id="top">
@@ -78,6 +78,7 @@ export function Reading({ post, author, duration, children, likes, comments, roo
         <div className="column prose">{children}</div>
       </article>
       {likes}
+      {related}
       {comments}
       <nav className="column end" aria-label="继续阅读">
         <a href={listing(root)}>← 全部手记</a><a href={listing(root, post.category)}>更多{categories[post.category]} →</a>

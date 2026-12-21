@@ -1,3 +1,5 @@
+import { EditorTools, PublishSettings, ConfirmPublish } from '../../../StudioEditor'
+import { StudioCoverField } from '../../../StudioCoverField'
 import { WritingStatus as WritingStatus_35a1b3bc47a6e2f7798a1662b4640f97 } from '../../../WritingStatus'
 import { ReadingControls as ReadingControls_ae32eb65c541fb430f2edbabbab5ac3e } from '../../../ReadingControls'
 import { RscEntryLexicalCell as RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
@@ -48,6 +50,10 @@ export const importMap = {
   "./StudioIcons#Mountain": Mountain,
   "./StudioList#StudioList": StudioList,
   "./StudioDashboard#StudioDashboard": StudioDashboard,
+  "./StudioEditor#EditorTools": EditorTools,
+  "./StudioEditor#PublishSettings": PublishSettings,
+  "./StudioEditor#ConfirmPublish": ConfirmPublish,
+  "./StudioCoverField#StudioCoverField": StudioCoverField,
   "./WritingStatus#WritingStatus": WritingStatus_35a1b3bc47a6e2f7798a1662b4640f97,
   "./ReadingControls#ReadingControls": ReadingControls_ae32eb65c541fb430f2edbabbab5ac3e,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalCell": RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e,

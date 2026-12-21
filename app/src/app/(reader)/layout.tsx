@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import './reader.css'
 import './audio.css'
 import './video.css'
+import './discovery.css'
 import { ReaderShell } from './ReaderShell'
 
 export const dynamic = 'force-dynamic'

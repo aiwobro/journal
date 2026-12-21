@@ -17,13 +17,13 @@ function parse(value:unknown){
 }
 // Read published tables, never the newest draft. Both kinds come from one
 // SQLite statement. Filter entire itineraries BEFORE computing counts or paths.
-export async function snapshot(db:Payload["db"],refs?:Reference[]){
+export async function snapshot(db:Payload["db"],refs?:Reference[],covers=true){
   // Timeline links need titles and revision stamps, not album covers. Narrow
   // only AFTER the global map limits; include every stop of a selected trip.
   const ids=(kind:'places'|'trips')=>refs?.filter(r=>r.kind===kind).map(r=>r.id)??[]
   const tripIds=ids('trips')
   const needTrips=!refs||tripIds.length>0
-  const album=refs?'NULL':`(SELECT a.id FROM json_each(places.works) w JOIN albums a
+  const album=refs||!covers?'NULL':`(SELECT a.id FROM json_each(places.works) w JOIN albums a
     ON a.id=json_extract(w.value,'$.id') AND a.owner_id=places.owner_id
     WHERE json_extract(w.value,'$.kind')='albums' AND a._status='published' AND a.visibility='public'
     ORDER BY w.key LIMIT 1)`

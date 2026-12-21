@@ -51,6 +51,7 @@ export async function privacyBrowser({base,folder,pw,url,key,raw,latest,update,t
     await writer.waitForFunction(()=>document.querySelector('.reading-controls input')?.value==='')
     assert.equal((await latest()).visibility,'password')
     const publish=save()
+    writer.once('dialog',dialog=>dialog.accept())
     await writer.locator('#action-save').tap()
     assert.equal((await publish).status(),200)
     await writer.goto(base+url)

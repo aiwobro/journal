@@ -1,14 +1,16 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useDocumentInfo } from '@payloadcms/ui'
+import { useDocumentInfo, useFormFields } from '@payloadcms/ui'
 import { generateObjectIdHex } from 'payload/shared'
-import { $createParagraphNode, $getRoot, $getSelection, $isRangeSelection, $parseSerializedNode } from '@payloadcms/richtext-lexical/lexical'
+import { REDO_COMMAND, UNDO_COMMAND, $createParagraphNode, $getRoot, $getSelection, $isRangeSelection, $parseSerializedNode } from '@payloadcms/richtext-lexical/lexical'
 import { useLexicalComposerContext } from '@payloadcms/richtext-lexical/lexical/react/LexicalComposerContext'
 import {
   $createTableNodeWithDimensions, $getTableCellNodeFromLexicalNode,
   $insertTableColumnAtSelection, $insertTableRowAtSelection, $deleteTableColumnAtSelection, $deleteTableRowAtSelection,
 } from '@lexical/table'
+import { Glyph } from './StudioIcons'
+import type { StoryNode } from './structure'
 import { importMarkdown } from './markdown'
 
 function selectedCell() {
@@ -22,6 +24,35 @@ const actions = [
   ['删除当前行', $deleteTableRowAtSelection],
   ['删除当前列', $deleteTableColumnAtSelection],
 ] as const
+
+// Count visible text and inline photo placements, not link targets, IDs or cover metadata.
+function Counts() {
+  const root = useFormFields(([fields]) => (fields.body?.value as {root?: StoryNode})?.root)
+  const [summary, setSummary] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      let count = 0, photos = 0
+      function add(value: unknown) {
+        if (typeof value === 'string') count += Array.from(value.replace(/\s/g, '')).length
+      }
+      function visit(node: StoryNode) {
+        if (node.type === 'text') add(node.text)
+        if (node.type === 'upload') photos++
+        if (node.type === 'block') {
+          const f = node.fields
+          if (f?.blockType === 'snippet') add(f.code)
+          if (f?.blockType === 'fold') add(f.summary)
+          if (f?.blockType === 'fold' || f?.blockType === 'callout') add(f.message)
+        }
+        node.children?.forEach(visit)
+      }
+      if (root) visit(root)
+      setSummary(count + ' 字 · ' + photos + ' 张图片')
+    }, 400)
+    return () => clearTimeout(timer)
+  }, [root])
+  return <small className="sw-count" title="正文非空白字符和插图，不含标题、封面">{summary}</small>
+}
 
 export function FormatBar() {
   const [editor] = useLexicalComposerContext()
@@ -58,8 +89,13 @@ export function FormatBar() {
   }
 
   return <div className="format-bar">
+    <button type="button" title="撤销 (Ctrl/⌘ Z)" aria-label="撤销" onMouseDown={e=>e.preventDefault()}
+      onClick={()=>editor.dispatchCommand(UNDO_COMMAND, undefined)}><Glyph name="undo" size={17}/></button>
+    <button type="button" title="重做 (Ctrl/⌘ Shift Z)" aria-label="重做" onMouseDown={e=>e.preventDefault()}
+      onClick={()=>editor.dispatchCommand(REDO_COMMAND, undefined)}><Glyph name="undo" size={17}/></button>
     <button type="button" onClick={()=>append(true)}>＋ 表格</button>
     <button type="button" aria-expanded={open} onClick={()=>setOpen(!open)}>导入 Markdown</button>
+    <Counts/>
     {cell && <div className="cell-actions" role="group" aria-label="编辑表格">
       {actions.map(([label,action])=><button type="button" key={label}
         onMouseDown={e=>e.preventDefault()}
