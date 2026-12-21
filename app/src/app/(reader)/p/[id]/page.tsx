@@ -8,6 +8,7 @@ import { discussion } from '../../../../discussion'
 import { Likes } from '../../Likes'
 import { Conversation } from '../../Conversation'
 import { PasswordGate } from '../../Gate'
+import { Related } from '../../Related'
 import { Reading } from '../../Journal'
 import { minutes, Prose } from '../../Prose'
 
@@ -26,11 +27,12 @@ export default async function Story({ params, searchParams }: {
     staff={post.staff} url={url + '/comments'} version={post.updatedAt} restricted={post.visibility !== 'public'}/> : null
   const likes = post.likesEnabled ? <Likes key={post.updatedAt} url={url + '/likes'} version={post.updatedAt}/> : null
   const track=await soundtrack(post.soundtrack,post.owner)
-  return <Reading restricted={post.visibility!=='public'} soundtrack={track && <TrackCard track={track}/>} likes={likes} comments={comments} post={{
+  return <Reading related={post.visibility==='public' && <Related id={post.id} revision={post.updatedAt}/>}
+    restricted={post.visibility!=='public'} soundtrack={track && <TrackCard track={track}/>} likes={likes} comments={comments} post={{
     url, title: post.title, category: post.category, date: post.updatedAt.slice(0, 10),
     image: relationshipID(post.cover) ? url + '/cover' : undefined,
   }} author={post.byline} duration={minutes(nodes)}>
-    <Prose films={await storyFilms(post.body,post.owner)} nodes={nodes} resolve={node => {
+    <Prose bookmark={post.visibility==='public' ? post.id+':'+Date.parse(post.updatedAt) : undefined} films={await storyFilms(post.body,post.owner)} nodes={nodes} resolve={node => {
       const id = relationshipID(node.value)
       const photo = id && post.pictures.get(id)
       if (!photo) return

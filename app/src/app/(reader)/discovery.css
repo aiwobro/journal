@@ -1,0 +1,61 @@
+.bar .discover { order:1; min-width:40px; justify-content:center; border-radius:50%; }
+.bar .discover:hover { background:var(--line); }
+@media(min-width:801px) and (max-width:1320px){
+  .bar:has(.discover) nav { gap:clamp(8px,1.35vw,18px); }
+  .bar:has(.discover) .frame { width:94%; gap:10px; }
+  .bar:has(.discover) .indexLink { display:none; }
+}
+@media(max-width:800px){
+  .bar .discover { order:0; }
+  .bar:has(.discover) .frame { width:92%; gap:3px; }
+}
+@media(max-width:370px){
+  .bar:has(.discover) .indexLink { display:none; }
+  .bar .discover { margin-left:auto; }
+}
+.discovery { width:min(89%,830px); margin:auto; padding:calc(var(--bar) + clamp(32px,6vw,84px)) 0 72px; min-height:88svh; }
+.searchOverline { letter-spacing:.15em; font-size:13px; color:var(--accent); }
+.discovery h1 { margin:10px 0 28px; font:500 clamp(34px,5vw,50px)/1.35 var(--serif); letter-spacing:.06em; }
+.discovery form,.searchHit,.searchIdeas button,.related>a,.positionTools,.searchPaging,.searchFilters { display:flex; align-items:center; gap:12px; }
+.discovery form { padding:8px 8px 8px 20px; border:1px solid var(--line); border-radius:18px; background:var(--paper); color:var(--accent); }
+.discovery form:focus-within { border-color:var(--accent); }
+.discovery input { color:var(--ink); border:0; background:none; min-width:0; flex:1; outline:0; font:inherit; font-size:17px; height:44px; }
+.discovery form button,.searchPaging button { min-height:46px; padding:0 25px; border-radius:12px; background:var(--accent); color:var(--page); }
+.searchFilters { gap:3px 6px; margin:18px 0 26px; flex-wrap:wrap; }
+.searchFilters button { min-height:42px; padding:0 16px; border-radius:22px; color:var(--sub); }
+.searchFilters button:is([aria-pressed=true],:hover),.searchPaging button { color:var(--accent); background:var(--tint); }
+.searchInfo { color:var(--sub); font-size:14px; margin-bottom:14px; }
+.searchIdeas { margin-top:40px; display:grid; gap:12px; grid-template-columns:repeat(3,1fr); }
+.searchIdeas h2,.related h2 { grid-column:1/-1; font:600 21px/1.6 var(--serif); }
+.searchIdeas button,.related>div a { padding:20px; background:var(--wash); border-radius:14px; color:var(--accent); justify-content:space-between; }
+.searchHit { display:block; padding:26px 42px 26px 0; position:relative; border-top:1px solid var(--line); }
+.searchHit svg { position:absolute; right:6px; top:48%; }
+.searchHit h2 { margin:6px 0; font:600 clamp(21px,3vw,26px)/1.55 var(--serif); }
+.searchHit p { line-height:1.9; color:var(--sub); }
+.searchHit small,.searchHit:hover,.related a:hover { color:var(--accent); }
+.searchHit mark { background:color-mix(in srgb,var(--sun) 38%,transparent); color:inherit; border-radius:3px; }
+.searchPaging { justify-content:center; margin-top:20px; flex-wrap:wrap; }
+.positionTools { flex-wrap:wrap; gap:6px 14px; font:14px/1.6 system-ui,sans-serif; color:var(--sub); margin-bottom:22px; }
+.positionTools button { border-radius:10px; min-height:44px; padding:6px 12px; background:var(--wash); color:var(--accent); }
+.positionTools button[aria-pressed=true] { padding-inline:0; background:none; color:var(--sub); }
+.positionTools small { font-size:13px; }
+.outline summary span { font:13px/1.4 system-ui,sans-serif; color:var(--accent); margin-left:8px; }
+.prose p[id^='section-'] { scroll-margin-top:calc(var(--bar) + 78px); }
+.related { padding-block:16px 42px; }
+.related>div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:12px; }
+.related>div small { display:block; margin-bottom:6px; }
+.related strong { font:600 20px/1.5 var(--serif); color:var(--ink); }
+.related h2 { margin:34px 0 12px; }
+.related>a { justify-content:space-between; padding-block:14px; border-top:1px solid var(--line); }
+.related>a small { flex:none; color:var(--sub); }
+@media(max-width:620px){
+  .discovery form { padding:5px 5px 5px 12px; gap:6px; }
+  .discovery form button { padding:0 15px; }
+  .discovery input { font-size:16px; }
+  .searchFilters { display:grid; grid-template-columns:repeat(4,1fr); margin-block:14px 20px; }
+  .searchFilters button { padding:0; }
+  .searchIdeas { grid-template-columns:1fr; }
+  .searchHit { padding:20px 22px 20px 0; }
+  .searchHit svg { right:0; }
+  .positionTools { gap:5px 10px; }
+}

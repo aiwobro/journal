@@ -9,7 +9,7 @@ import { audio } from './music.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright-core')
 
 // Use real protected media, including an automatically generated poster.
-async function clips(base, folder, phone) {
+export async function clips(base, folder, phone) {
   const headers = {
     authorization: 'JWT ' + phone.token,
     origin: base,

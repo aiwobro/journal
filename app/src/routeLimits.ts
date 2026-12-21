@@ -10,6 +10,7 @@ function createLimits() {
     likes: { take: likeBudget(), pending: 0 },
     letters: { visitors: commentBudget(), writers: commentBudget(), pending: 0 },
     passwords: attemptBudget(),
+    search: { pending: 0, start: 0, requests: 0 },
   }
 }
 const runtime = globalThis as typeof globalThis & { __shanwaiLimits?: ReturnType<typeof createLimits> }

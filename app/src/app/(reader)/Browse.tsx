@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { categories, sections, listing, listingSource, momentOrigin, type Category, type Entry } from './sections'
 
 const paths = {
+  search: 'M16.5 16.5 21 21M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0',
   next: 'M9 5l7 7-7 7', prev: 'M15 5l-7 7 7 7',
   down: 'M12 3v17m-7-7 7 7 7-7', open: 'M4 20 20 4M6 4h14v14',
   pause: 'M8 5v14M16 5v14', play: 'M7 5v14l11-7z',
@@ -40,6 +41,7 @@ export function Header({ root, section, overlay = false, board = false, timeline
         </svg>山外手记
       </a>
       <a className="indexLink" href={listing(root)}><Icon name="book"/>全部手记</a>
+      {root==='/'&&<a className="discover" aria-label="全站搜索" title="全站搜索" href="/search"><Icon name="search"/></a>}
       <button className="menu" aria-controls="navigation" aria-label={open ? '收起导航' : '打开导航'}
         ref={toggle} aria-expanded={open} onClick={() => setOpen(!open)}><Icon name={open ? 'close' : 'menu'}/></button>
       <nav id="navigation" aria-label="网站导航" className={open ? 'expanded' : ''} onClick={() => setOpen(false)}>
@@ -82,6 +84,7 @@ export function Back({ root, id }: {root: string; id: string}) {
     if (!source) return
     const from = new URL(source)
     const home = new URL(root, location.href)
+    if(root==='/' && from.origin===home.origin && from.pathname==='/search'){setHref('/search');return}
     const travel=travelOrigin(root)
     if(travel){setHref(travel);mark(true);return}
     if (from.origin !== home.origin || from.pathname !== home.pathname || from.searchParams.has('post')) return
@@ -90,7 +93,7 @@ export function Back({ root, id }: {root: string; id: string}) {
     if (/^[1-9]\d{0,5}$/.test(page)) setHref(listing(root, category, +page).replace('#notes', '#' + id))
   }, [id, root])
   const time=useMomentOrigin()
-  return <a className="back" href={time||href}>← {time?'返回时光':footprint?'返回足迹':'返回手记'}</a>
+  return <a className="back" href={time||href}>← {time?'返回时光':href==='/search'?'返回搜索':footprint?'返回足迹':'返回手记'}</a>
 }
 
 export function Cover({ entries }: {entries: Entry[]}) {

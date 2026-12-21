@@ -47,9 +47,28 @@ function Block({fields:f}:{fields:Record<string,unknown>}) {
   return null
 }
 
-export function Prose({nodes,resolve,films=[],preview=false}:{preview?:boolean;films?:Film[];nodes:StoryNode[];resolve:(node:StoryNode)=>Photo|undefined}) {
+export function Prose({nodes,resolve,films=[],preview=false,bookmark}:{bookmark?:string;preview?:boolean;films?:Film[];nodes:StoryNode[];resolve:(node:StoryNode)=>Photo|undefined}) {
   const sections:Section[]=[]
   const photos:Photo[]=[]
+  // Long essays without semantic headings still get jump points. Derive them
+  // from visible paragraph text only; never mutate or reserialize Lexical.
+  const breaks=new Map<StoryNode,string>()
+  if(!preview&&!nodes.some(n=>n.type==='heading')){
+    let distance=0
+    const candidates:{node:StoryNode;text:string}[]=[]
+    for(const node of nodes){
+      if(node.type!=='paragraph')continue
+      const text=node.children?.filter(c=>c.type==='text').map(c=>string(c.text)).join('').trim()
+      if(!text)continue
+      if(!candidates.length||distance>=600){candidates.push({node,text});distance=0}
+      distance+=text.length
+    }
+    if(candidates.length>=3)for(const {node,text} of candidates){
+      const id='section-'+(sections.length+1)
+      breaks.set(node,id)
+      sections.push({id,level:2,text:Array.from(text.slice(0,40)).slice(0,18).join('')+(text.length>18?'…':'')})
+    }
+  }
   const children=(node:StoryNode):ReactNode=>node.children?.map((n,i)=><Fragment key={i}>{render(n)}</Fragment>)
   function render(n:StoryNode):ReactNode {
     switch(n.type){
@@ -63,7 +82,7 @@ export function Prose({nodes,resolve,films=[],preview=false}:{preview?:boolean;f
       }
       case 'linebreak':return <br/>
       case 'horizontalrule':return <hr/>
-      case 'paragraph':return <p>{children(n)}</p>
+      case 'paragraph':return <p id={breaks.get(n)}>{children(n)}</p>
       case 'heading': {
         const Tag=n.tag==='h3'||n.tag==='h4'?n.tag:'h2'
         const id='section-'+(sections.length+1)
@@ -120,5 +139,5 @@ export function Prose({nodes,resolve,films=[],preview=false}:{preview?:boolean;f
     }
     body.push(run.length>1?<div key={i} className="gallery" data-count={run.length}>{run}</div>:run[0])
   }
-  return <>{!preview && <ReadingTools sections={sections} photos={photos}/>}{body}</>
+  return <>{!preview && <ReadingTools bookmark={bookmark} sections={sections} photos={photos}/>}{body}</>
 }
