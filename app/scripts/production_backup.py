@@ -1,5 +1,6 @@
 """Systemd-only adapter. Never take paths, a release or key material from the CLI."""
 import ctypes
+import fcntl
 import hashlib
 import hmac
 import json
@@ -117,14 +118,30 @@ def approval(action):
         raise ValueError('configuration') from None
 
 
+def service_secret(path, limit):
+    # PID 1 opens a root-only file. No UID-readable copy in /run/credentials.
+    # PrivatePIDs=yes: systemd 257 exports the host PID, but the service itself is PID 1.
+    # Authenticate the descriptor against the fixed, root-owned inode below, not the PID text.
+    require(os.getpid() == 1 and os.getppid() == 0 and
+            re.fullmatch(r'[1-9][0-9]*', os.environ.get('LISTEN_PID', '')) and
+            os.environ.get('LISTEN_FDS') == '1' and os.environ.get('LISTEN_FDNAMES') == path.name, 'binding')
+    fd = 3
+    os.set_inheritable(fd, False)
+    try:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o400 and
+                info.st_uid == 0 and info.st_nlink == 1 and 0 < info.st_size <= limit and
+                os.path.samestat(info, path.lstat()) and not os.access(path, os.R_OK) and
+                fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE == os.O_RDONLY, 'binding')
+        data = os.pread(fd, limit+1, 0)
+        require(len(data) == info.st_size, 'binding')
+        return data
+    finally:
+        os.close(fd)
+
+
 def credential(action):
-    directory = Path('/run/credentials')/f'shanwai-backup@{action}.service'
-    require(os.environ.get('CREDENTIALS_DIRECTORY') == str(directory), 'binding')
-    root_tree(directory.parent)
-    info = directory.lstat()
-    require(stat.S_ISDIR(info.st_mode) and info.st_uid in (0, os.geteuid()) and not info.st_mode & 0o027 and
-            os.statvfs(directory).f_flag & os.ST_RDONLY, 'binding')
-    return read_fixed(directory/'archive.key', os.geteuid(), 32, private=True)
+    return service_secret(APPROVAL.parent/'archive.key', 32)
 
 
 def check_origins(lines, action, *, mount_base=None):

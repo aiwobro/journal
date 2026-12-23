@@ -21,7 +21,7 @@
 
 1. 在独立故障域配置专用私有 **R2 Standard** 桶，禁公共 `r2.dev`、自定义域名和其他公开入口；不与网站公开媒体混用。建议先确认 30 天 Bucket Lock，禁自动删旧。增量引用可能早于索引创建日期；锁过期也不能按文件年龄裁剪依赖。桶级 Object Read & Write 仍包含删除能力，**必须限制到单桶，不给予改锁、管理桶或账号权限**。锁不能防有权修改规则的管理员。独立保管账号恢复码和可信摘要。
 2. 仅用现有 `shanwai` 用户和同名主组，按[本地备份同 UID 限制](PRODUCTION_BACKUP.md)验收。沿用 root 控制的脚本目录，另装同版 `r2_sync.py`、`r2_transfer.py`、`r2_s3.py`。按 `backup-units/r2.tmpfiles.in` 核对新目录。仅在上传服务的私有空间绑定只读密文仓和可写队列，禁止访问 `/opt/shanwai`，不加载解密密钥。须实测网站进程不可直接读取上传凭据或改写队列，上传进程不能写原仓、读站点数据或解密密钥。
-3. `/etc/shanwai-r2/` 及配置由 root 控制。`approval.json`（0640、组 `shanwai`）参考 `backup-units/r2-approval.json.example`，默认禁止。`first` 为本版首个获准独立全量的编号字符串，`first_sha256` 为其可信索引摘要。确认 `account_id`、`max_bytes`、`mode` 后才可改为 `enabled: true`。`r2.json`（root 0400）只含 `access_key_id` 与 `secret_access_key`，由 `LoadCredential` 注入。不要放进参数、环境、仓库或日志。换仓或换密钥须使用独立新基线，不能直接复用原队列。
+3. `/etc/shanwai-r2/` 及配置由 root 控制。`approval.json`（0640、组 `shanwai`）参考 `backup-units/r2-approval.json.example`，默认禁止。`first` 为本版首个获准独立全量的编号字符串，`first_sha256` 为其可信索引摘要。确认 `account_id`、`max_bytes`、`mode` 后才可改为 `enabled: true`。`r2.json`（root 0400）只含 `access_key_id` 与 `secret_access_key`，由 `OpenFile=` 传入只读文件描述符，不创建同 UID 可读的凭据副本。不要放进参数、环境、仓库或日志。换仓或换密钥须使用独立新基线，不能直接复用原队列。
 4. `shanwai-r2.service` 使用 `/var/lib/shanwai-r2/queue` 绑定到 `/run/shanwai-r2/queue` 保存串行锁和检查点。先 `plan`（只读、不发网络请求；单元启动前 systemd 仍需加载凭据和挂载），审核 `projected_bytes`。`max_bytes` 限制该前缀按本机成功点及待传点计算的密文字节，不是账户配额；不含其他前缀、未完成上传、请求费用和未来增长。预算不足拒绝新点，不删除旧点。按一周一次全量及约 27 次增量估算月增长，另计服务器出口流量。每个新点都回读全部引用，须评估请求数、带宽和时长。
 5. 先在授权的**独立测试桶和虚构站点**实测签名、锁、断网、重启续传、只读下载、跨机恢复及开销。正式首次 `sync`、首次 `audit`、取回恢复与启用 `shanwai-r2.timer` 均另行确认。`audit` 只回读最近已完成点及全部依赖，不上传。定时器每小时约 07/22/37/52 分检查，错过只补一轮；正常仍跟随本地 6 小时增量、7 天独立全量。CPU 40%、内存 224 MiB、交换 32 MiB、超时 90 分钟。大仓重试会重新回读先前对象；若单次验证无法在超时内完成须暂停评估，不跳过校验。
 

@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import re
-import stat
 import sys
 import time
 
@@ -44,13 +43,7 @@ def config(raw):
 
 
 def client_for(cfg):
-    directory = Path('/run/credentials/shanwai-r2.service')
-    check(os.environ.get('CREDENTIALS_DIRECTORY') == str(directory), 'binding')
-    prod.root_tree(directory.parent)
-    info = directory.lstat()
-    check(stat.S_ISDIR(info.st_mode) and info.st_uid in (0, os.geteuid()) and not info.st_mode & 0o027 and
-          os.statvfs(directory).f_flag & os.ST_RDONLY, 'binding')
-    pair = json.loads(prod.read_fixed(directory/'r2.json', os.geteuid(), 1024, private=True))
+    pair = json.loads(prod.service_secret(APPROVAL.parent/'r2.json', 1024))
     check(set(pair) == {'access_key_id', 'secret_access_key'}, 'configuration')
     return R2(cfg['account_id'], pair['access_key_id'], pair['secret_access_key'], writable=cfg['mode'] == 'sync')
 

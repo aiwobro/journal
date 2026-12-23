@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import secrets
 import shutil
+import stat
 import sqlite3
 import subprocess
 import sys
@@ -40,7 +41,8 @@ def templates(lab):
     for name in (service, timer):
         shutil.copyfile(UNITS/name, units/name)
     body = (units/service).read_text()
-    for value in ('User=shanwai\n', 'LoadCredential=archive.key:', 'ProtectSystem=strict',
+    for value in ('User=shanwai\n', 'OpenFile=/etc/shanwai-backup/archive.key:archive.key:read-only', 'ProtectSystem=strict',
+                  'SystemCallErrorNumber=EPERM',
                   'PrivateNetwork=yes', 'SystemCallFilter=~@network-io', 'TimeoutStartSec=45min',
                   'MemoryMax=490M', 'MemorySwapMax=80M', 'CPUQuota=75%', 'LimitCORE=0',
                   'CapabilityBoundingSet=\n', 'UMask=0077', '-I -B', '--bound %i', prod.ORIGINS['archive']):
@@ -60,14 +62,14 @@ def templates(lab):
     for name in ('shanwai-r2.service', 'shanwai-r2.timer'):
         shutil.copy(UNITS/name, units)
     upload = (units/'shanwai-r2.service').read_text()
-    assert 'archive.key' not in upload and 'LoadCredential=r2.json:' in upload and 'r2.json' not in body
+    assert 'archive.key' not in upload and 'OpenFile=/etc/shanwai-r2/r2.json:r2.json:read-only' in upload and 'r2.json' not in body
     assert 'InaccessiblePaths=-/opt/shanwai' in upload and 'StateDirectory=' not in upload
     assert 'BindReadOnlyPaths='+prod.ORIGINS['archive']+':/run/shanwai-r2/archive' in upload
     assert 'BindPaths='+prod.ORIGINS['queue']+':/run/shanwai-r2/queue' in upload
     for unit in (upload, body):
         assert {'User=shanwai', 'Group=shanwai', 'PrivatePIDs=yes', 'PrivateMounts=yes',
                 'ProtectSystem=strict', 'NoNewPrivileges=yes'} <= set(unit.splitlines())
-        assert 'idmap' not in unit and 'CapabilityBoundingSet=\n' in unit
+        assert 'idmap' not in unit and 'CapabilityBoundingSet=\n' in unit and 'LoadCredential=' not in unit
     check = [timer, 'shanwai-r2.service', 'shanwai-r2.timer']
     for action in prod.ACTIONS:
         name = service.replace('@', '@'+action)
@@ -147,7 +149,35 @@ def boundaries(lab, config):
     link.symlink_to(private.name)
     reject(lambda: prod.read_fixed(link, os.geteuid(), 32))
     reject(lambda: prod.read_fixed(private, os.geteuid(), 32, private=True))  # writable
+    with patch.dict(os.environ, {}, clear=True):
+        reject(lambda: prod.service_secret(private, 32))
+        with patch.dict(os.environ, {'LISTEN_PID': str(os.getpid()), 'LISTEN_FDS': '1', 'LISTEN_FDNAMES': 'wrong'}):
+            reject(lambda: prod.service_secret(private, 32))
     private.chmod(0o400)
+    # Model systemd's host LISTEN_PID and the child's private PID 1. Never use a real inherited fd.
+    with (patch.object(prod, 'os') as system, patch.object(prod.fcntl, 'fcntl', return_value=os.O_RDONLY) as flags):
+        system.environ = {'LISTEN_PID': '725', 'LISTEN_FDS': '1', 'LISTEN_FDNAMES': private.name}
+        system.getpid.return_value, system.getppid.return_value = 1, 0
+        system.R_OK, system.O_ACCMODE, system.O_RDONLY = os.R_OK, os.O_ACCMODE, os.O_RDONLY
+        system.access.return_value = False
+        system.path.samestat.return_value = True
+        info = system.fstat.return_value
+        info.st_mode, info.st_uid, info.st_nlink, info.st_size = stat.S_IFREG | 0o400, 0, 1, 32
+        system.pread.return_value = secrets.token_bytes(32)
+        assert len(prod.service_secret(private, 32)) == 32
+        system.close.assert_called_once_with(3)
+        system.path.samestat.return_value = False
+        reject(lambda: prod.service_secret(private, 32))
+        system.path.samestat.return_value = True
+        system.access.return_value = True
+        reject(lambda: prod.service_secret(private, 32))
+        system.access.return_value = False
+        flags.return_value = os.O_RDWR
+        reject(lambda: prod.service_secret(private, 32))
+        flags.return_value = os.O_RDONLY
+        system.getpid.return_value = 725
+        reject(lambda: prod.service_secret(private, 32))
+        system.pread.assert_called_once()
     assert len(prod.read_fixed(private, os.geteuid(), 32, private=True)) == 32
     os.link(private, lab/'hardlink')
     reject(lambda: prod.read_fixed(private, os.geteuid(), 32, private=True))
