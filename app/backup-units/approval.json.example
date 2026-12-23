@@ -1,0 +1,6 @@
+{
+  "enabled": false,
+  "allow": "preflight",
+  "release": "REPLACE_WITH_VERIFIED_RUNNING_COMMIT",
+  "key_sha256": "REPLACE_WITH_OFFLINE_KEY_FINGERPRINT"
+}

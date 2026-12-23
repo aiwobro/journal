@@ -1,0 +1,9 @@
+[Unit]
+Description=Read-only ID-mapped Shanwai data for the backup account
+
+[Mount]
+What=/opt/shanwai/data
+Where=/run/shanwai-continuity/source
+Type=none
+Options=bind,ro,nodev,nosuid,noexec,X-mount.idmap=u:BACKUP_UID:SITE_UID:1
+DirectoryMode=0755

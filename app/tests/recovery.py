@@ -299,7 +299,14 @@ if __name__ == '__main__':
     parser.add_argument('--vault', action='store_true', help='also restore from an encrypted archive')
     parser.add_argument('--continuity', action='store_true', help='run the repeating backup lab instead')
     parser.add_argument('--online', action='store_true', help='exercise the live WAL backup adapter in a private lab')
+    parser.add_argument('--production', action='store_true', help='simulate the authorized entry with fake mounts only')
     args = parser.parse_args()
+    if args.production:
+        if args.vault or args.legacy or args.http or args.continuity or args.online:
+            parser.error('--production is an isolated boundary test')
+        from production_checks import exercise_production
+        exercise_production(initialized(), seed)
+        sys.exit(0)
     if args.online:
         if args.vault or args.legacy or args.http or args.continuity:
             parser.error('--online is an isolated adapter test')

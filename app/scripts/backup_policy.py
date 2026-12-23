@@ -58,14 +58,27 @@ def report(archive, ready, pending, key, now):
             r.regular(path)
             size += path.lstat().st_blocks*512
         sizes[stamp] = size
-    for stamp in sorted(keep):
-        index, _ = c.load_index(points/('ready-'+stamp), stamp, key)
+
+    def dependencies(index):
         for length, _, origin, number in index['files'].values():
             require(origin in completed, 'missing dependency')
             path = points/('ready-'+origin)/str(number)
             expected = c.vault.HEADER + length + c.vault.TAG*max(1, (length+r.CHUNK-1)//r.CHUNK)
             require(r.regular(path)[1] == expected, 'missing dependency')
             needed.add(origin)
+
+    for stamp in sorted(keep):
+        index, _ = c.load_index(points/('ready-'+stamp), stamp, key)
+        if stamp == ready[-1]:
+            # A delta can have replaced *every* asset. Still protect the independent baseline.
+            baseline = index['full']
+            require(baseline in completed, 'missing dependency')
+            needed.add(baseline)
+            if baseline not in keep:
+                base, _ = c.load_index(points/('ready-'+baseline), baseline, key)
+                require(base['full'] == baseline, 'missing dependency')
+                dependencies(base)
+        dependencies(index)
         restore = c.restore_size(index)
         full = restore + c.vault.TAG*(len(index['files'])+restore//r.CHUNK) + 8192
         if index['full'] != stamp and now-int(stamp) <= 7*DAY:

@@ -95,8 +95,13 @@ def media(source, items, name):
 
 
 @contextlib.contextmanager
-def snapshot(source, *, stopped=False):
+def snapshot(source, *, stopped=False, bound=False):
     items, dirs = inventory(source)
+    if bound:
+        # No creation of SHM on a read-only view, no immutable fallback, no epoch reads.
+        require(r.regular(source/'.auth-epoch')[1] == 64, 'unsafe source')
+        require(r.regular(source/(DB+'-shm'))[1] > 0, 'wal required')
+        r.regular(source/(DB+'-wal'))  # May be empty immediately after checkpoint.
 
     def open_media(name):
         return media(source, items, name)
@@ -121,9 +126,9 @@ def snapshot(source, *, stopped=False):
             require(version == db.execute('PRAGMA data_version').fetchone(), 'source changed')
 
 
-def verify_stopped(source, index):
+def verify_stopped(source, index, *, bound=False):
     # Only for an externally enforced maintenance window, not an online cutover.
-    with snapshot(source, stopped=True) as (items, schema, raw, open_media):
+    with snapshot(source, stopped=True, bound=bound) as (items, schema, raw, open_media):
         require(items.keys() == index['files'].keys() and schema == index['schema'], 'source changed')
         for name, row in index['files'].items():
             if name == DB:

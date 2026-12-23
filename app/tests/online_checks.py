@@ -15,6 +15,7 @@ import continuity as c
 from continuity_checks import reject
 import online_backup as online
 import online_source
+import production_backup as production
 import recovery as r
 
 
@@ -65,7 +66,8 @@ def exercise_online(lab, seed):
     reject(lambda: online.run('tick', key, lab=lab.name, release='bad'))
     reject(lambda: online.run('tick', b'', lab=lab.name, release=release))
     with patch('online_backup.os.geteuid', return_value=0):
-        reject(lambda: online.bound_paths('tick'))
+        reject(production.check_identity)
+        reject(lambda: online.run('tick', key, lab=None, release=release))
     with r.workspace(lab.name):
         reject(lambda: run('tick', 0))
     assert not archive.exists()
