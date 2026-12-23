@@ -1,6 +1,6 @@
 # V7.5.1 第四阶段 · Cloudflare R2 异地备份（未启用）
 
-**目前只有代码、模板和模拟验收。** 没有登录 Cloudflare、创建桶、配置凭据、安装服务、上传正式数据或实测公网。先完成[本地持续备份验收](PRODUCTION_BACKUP.md)，再另行授权 R2。异地故障不应阻止本地备份和写作；原发布前 GPG 备份仍独立保留。
+**未启用正式上传。** 已通过独立测试桶管理 API 验证少量虚构密文的上传、下载及离线恢复；该验证不等于正式 S3 签名、锁或服务验收。先完成[本地持续备份验收](PRODUCTION_BACKUP.md)，再另行授权 R2。异地故障不应阻止本地备份和写作；原发布前 GPG 备份仍独立保留。
 
 ## 日常使用与灾难恢复
 
@@ -20,9 +20,9 @@
 ## 启用前清单（每项生产操作须先确认）
 
 1. 在独立故障域配置专用私有 **R2 Standard** 桶，禁公共 `r2.dev`、自定义域名和其他公开入口；不与网站公开媒体混用。建议先确认 30 天 Bucket Lock，禁自动删旧。增量引用可能早于索引创建日期；锁过期也不能按文件年龄裁剪依赖。桶级 Object Read & Write 仍包含删除能力，**必须限制到单桶，不给予改锁、管理桶或账号权限**。锁不能防有权修改规则的管理员。独立保管账号恢复码和可信摘要。
-2. 另行批准独立非登录用户和同名组 `shanwai-r2`，无附加组。沿用本地已验收的同版 root 控制脚本目录，再安装 `r2_sync.py`、`r2_transfer.py`、`r2_s3.py`。用 `backup-units/r2-archive.mount.in` 替换十进制 `R2_UID` 与 `BACKUP_UID`，单元名由 `systemd-escape --path --suffix=mount /run/shanwai-r2/archive` 得到。仅把 `/var/backups/shanwai/continuous` 的备份 UID 在此只读视图映射为 R2 UID。固定源、挂载根、权限、文件系统与无子挂载要求同本地备份。需实测原仓不可写、源数据和解密密钥不可访问，不能改用网站/本地备份账号或 root 上传。
-3. `/etc/shanwai-r2/` 及配置由 root 控制。`approval.json`（0640、组 `shanwai-r2`）参考 `backup-units/r2-approval.json.example`，默认禁止。`first` 为本版首个获准独立全量的编号字符串，`first_sha256` 为其可信索引摘要。确认 `account_id`、`max_bytes`、`mode` 后才可改为 `enabled: true`。`r2.json`（root 0400）只含 `access_key_id` 与 `secret_access_key`，由 `LoadCredential` 注入。不要放进参数、环境、仓库或日志。换仓或换密钥须使用独立新基线，不能直接复用原队列。
-4. `shanwai-r2.service` 使用独立私有 `/var/lib/shanwai-r2/` 串行锁和检查点。先 `plan`（只读、不发网络请求；单元启动前 systemd 仍需加载凭据和挂载），审核 `projected_bytes`。`max_bytes` 限制该前缀按本机成功点及待传点计算的密文字节，不是账户配额；不含其他前缀、未完成上传、请求费用和未来增长。预算不足拒绝新点，不删除旧点。按一周一次全量及约 27 次增量估算月增长，另计服务器出口流量。每个新点都回读全部引用，须评估请求数、带宽和时长。
+2. 仅用现有 `shanwai` 用户和同名主组，按[本地备份同 UID 限制](PRODUCTION_BACKUP.md)验收。沿用 root 控制的脚本目录，另装同版 `r2_sync.py`、`r2_transfer.py`、`r2_s3.py`。按 `backup-units/r2.tmpfiles.in` 核对新目录。仅在上传服务的私有空间绑定只读密文仓和可写队列，禁止访问 `/opt/shanwai`，不加载解密密钥。须实测网站进程不可直接读取上传凭据或改写队列，上传进程不能写原仓、读站点数据或解密密钥。
+3. `/etc/shanwai-r2/` 及配置由 root 控制。`approval.json`（0640、组 `shanwai`）参考 `backup-units/r2-approval.json.example`，默认禁止。`first` 为本版首个获准独立全量的编号字符串，`first_sha256` 为其可信索引摘要。确认 `account_id`、`max_bytes`、`mode` 后才可改为 `enabled: true`。`r2.json`（root 0400）只含 `access_key_id` 与 `secret_access_key`，由 `LoadCredential` 注入。不要放进参数、环境、仓库或日志。换仓或换密钥须使用独立新基线，不能直接复用原队列。
+4. `shanwai-r2.service` 使用 `/var/lib/shanwai-r2/queue` 绑定到 `/run/shanwai-r2/queue` 保存串行锁和检查点。先 `plan`（只读、不发网络请求；单元启动前 systemd 仍需加载凭据和挂载），审核 `projected_bytes`。`max_bytes` 限制该前缀按本机成功点及待传点计算的密文字节，不是账户配额；不含其他前缀、未完成上传、请求费用和未来增长。预算不足拒绝新点，不删除旧点。按一周一次全量及约 27 次增量估算月增长，另计服务器出口流量。每个新点都回读全部引用，须评估请求数、带宽和时长。
 5. 先在授权的**独立测试桶和虚构站点**实测签名、锁、断网、重启续传、只读下载、跨机恢复及开销。正式首次 `sync`、首次 `audit`、取回恢复与启用 `shanwai-r2.timer` 均另行确认。`audit` 只回读最近已完成点及全部依赖，不上传。定时器每小时约 07/22/37/52 分检查，错过只补一轮；正常仍跟随本地 6 小时增量、7 天独立全量。CPU 40%、内存 224 MiB、交换 32 MiB、超时 90 分钟。大仓重试会重新回读先前对象；若单次验证无法在超时内完成须暂停评估，不跳过校验。
 
 退出 0 正常，1 失败，2 有积压、过期、预算警告或退避。`verified_stamp` 为已回读的源快照时间，`completed_ns` 为异地完成时间，`pending` 为未同步点数，`overdue` 表示没有已验证点或快照已满 8 小时。连续任务失败从 30 分钟退避到最多 6 小时，状态库保留失败类别及未完成尝试；锁、挂载、凭据等前置失败还要看单元退出状态。远端不符、权限失效或积压持续增加时暂停调度、保留两端、核查独立摘要，不强行覆盖。没有自动外部告警。

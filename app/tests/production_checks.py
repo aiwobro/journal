@@ -40,7 +40,7 @@ def templates(lab):
     for name in (service, timer):
         shutil.copyfile(UNITS/name, units/name)
     body = (units/service).read_text()
-    for value in ('User=shanwai-backup', 'LoadCredential=archive.key:', 'ProtectSystem=strict',
+    for value in ('User=shanwai\n', 'LoadCredential=archive.key:', 'ProtectSystem=strict',
                   'PrivateNetwork=yes', 'SystemCallFilter=~@network-io', 'TimeoutStartSec=45min',
                   'MemoryMax=490M', 'MemorySwapMax=80M', 'CPUQuota=75%', 'LimitCORE=0',
                   'CapabilityBoundingSet=\n', 'UMask=0077', '-I -B', '--bound %i', prod.ORIGINS['archive']):
@@ -48,20 +48,27 @@ def templates(lab):
     assert 'Environment=' not in body and 'ExecStartPre=' not in body
     schedule = (units/timer).read_text()
     assert 'Persistent=yes' in schedule and 'OnCalendar=*-*-* *:00/15:00' in schedule
-    mount = r'run-shanwai\x2dcontinuity-source.mount'
-    spec = (UNITS/'source.mount.in').read_text()
-    assert 'bind,ro,nodev,nosuid,noexec' in spec and prod.ORIGINS['source'] in spec
-    (units/mount).write_text(spec.replace('BACKUP_UID', '12345').replace('SITE_UID', '12346'))
-    remote = r'run-shanwai\x2dr2-archive.mount'
-    spec = (UNITS/'r2-archive.mount.in').read_text()
-    assert 'bind,ro,nodev,nosuid,noexec' in spec and prod.ORIGINS['archive'] in spec
-    (units/remote).write_text(spec.replace('BACKUP_UID', '12345').replace('R2_UID', '12347'))
+    for role, kind in [('backup', 'archive'), ('r2', 'queue')]:
+        rules = (UNITS/(role+'.tmpfiles.in')).read_text().splitlines()
+        directory = Path(prod.ORIGINS[kind])
+        assert f'd {directory.parent} 0700 root root -' in rules
+        assert f'd {directory} 0700 shanwai shanwai -' in rules
+        assert all(line.startswith(('#', 'd ')) for line in rules)
+    assert 'd /var/lib/shanwai-backup 0700 root root -' in (UNITS/'backup.tmpfiles.in').read_text()
+    assert 'BindReadOnlyPaths=/opt/shanwai/data:/run/shanwai-continuity/source' in (UNITS/'source.conf').read_text()
+    assert 'BindReadOnlyPaths='+prod.ORIGINS['archive']+':/run/shanwai-continuity/archive' in (UNITS/'read-only.conf').read_text()
     for name in ('shanwai-r2.service', 'shanwai-r2.timer'):
         shutil.copy(UNITS/name, units)
     upload = (units/'shanwai-r2.service').read_text()
-    assert 'User=shanwai-r2' in upload and 'archive.key' not in upload and 'LoadCredential=r2.json:' in upload
-    assert 'AssertPathIsMountPoint=/run/shanwai-r2/archive' in upload and 'ProtectSystem=strict' in upload
-    check = [timer, mount, remote, 'shanwai-r2.service', 'shanwai-r2.timer']
+    assert 'archive.key' not in upload and 'LoadCredential=r2.json:' in upload and 'r2.json' not in body
+    assert 'InaccessiblePaths=-/opt/shanwai' in upload and 'StateDirectory=' not in upload
+    assert 'BindReadOnlyPaths='+prod.ORIGINS['archive']+':/run/shanwai-r2/archive' in upload
+    assert 'BindPaths='+prod.ORIGINS['queue']+':/run/shanwai-r2/queue' in upload
+    for unit in (upload, body):
+        assert {'User=shanwai', 'Group=shanwai', 'PrivatePIDs=yes', 'PrivateMounts=yes',
+                'ProtectSystem=strict', 'NoNewPrivileges=yes'} <= set(unit.splitlines())
+        assert 'idmap' not in unit and 'CapabilityBoundingSet=\n' in unit
+    check = [timer, 'shanwai-r2.service', 'shanwai-r2.timer']
     for action in prod.ACTIONS:
         name = service.replace('@', '@'+action)
         check.append(name)
@@ -82,13 +89,47 @@ def templates(lab):
 
 def mount_table(action):
     lines = ['1 0 8:1 / / ro - ext4 fake rw']
+    expected = {'archive'}
+    if action in ('preflight', 'full', 'tick', 'gate'):
+        expected.add('source')
+    if action in ('restore', 'gate'):
+        expected.add('restore')
+    if action == 'r2':
+        expected.add('queue')
     for i, (name, origin) in enumerate(prod.ORIGINS.items(), 2):
+        if name not in expected:
+            continue
         flag = 'ro' if name == 'source' or name == 'archive' and action not in ('tick', 'full') else 'rw'
         lines.append(f'{i} 1 8:1 {origin} {prod.BASE/name} {flag} - ext4 fake rw')
     return lines
 
 
 def boundaries(lab, config):
+    # Exercise Linux dump protection only inside a disposable child, never on the host service.
+    subprocess.run([sys.executable, '-I', '-B', '-c',
+                    "import sys; sys.path.insert(0, 'scripts'); import production_backup as p; p.protect_process()"],
+                   check=True, timeout=5)
+    with (patch.object(prod, 'os') as identity, patch.object(prod, 'root_tree'),
+          patch.object(prod, 'protect_process') as protect, patch('pwd.getpwuid') as lookup):
+        identity.getuid.return_value = identity.geteuid.return_value = identity.getegid.return_value = 999
+        identity.getgroups.return_value = [999]
+        lookup.return_value.pw_gid = 999
+        for other in ('root', 'shanwai-backup', 'shanwai-r2', 'other'):
+            lookup.return_value.pw_name = other
+            reject(prod.check_identity)
+        lookup.return_value.pw_name = 'shanwai'
+        prod.check_identity()
+        protect.assert_called_once()
+        identity.getgroups.return_value = [999, 1000]
+        reject(prod.check_identity)
+    for action, path in [('tick', prod.ORIGINS['source']), ('status', Path(prod.ORIGINS['archive']).parent),
+                         ('restore', Path(prod.ORIGINS['restore']).parent), ('r2', '/opt/shanwai'),
+                         ('r2', Path(prod.ORIGINS['queue']).parent)]:
+        with patch.object(prod.os, 'access', side_effect=lambda p, mode: p == path):
+            reject(lambda: prod.check_host_access(action))
+        with patch.object(prod.os, 'access', return_value=False):
+            prod.check_host_access(action)
+    print('PASS single UID, process protection, host alias and extra-group denial')
     for cli in ([], ['--bound', 'tick'], ['--bound', '../tick'], ['--lab', lab.name]):
         result = subprocess.run([sys.executable, '-I', '-B', 'scripts/production_backup.py', *cli],
                                 stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
@@ -116,9 +157,16 @@ def boundaries(lab, config):
                   [lines[0], lines[1].replace(' ro ', ' rw '), *lines[2:]],
                   [lines[0], lines[1].replace('8:1', '8:2'), *lines[2:]]):
         reject(lambda: prod.check_origins(wrong, 'gate'))
-    for origin in prod.ORIGINS.values():
+    upload = mount_table('r2')
+    prod.check_origins(upload, 'r2')
+    for wrong in (upload[:-1], upload+[lines[1]], [upload[0], upload[1].replace(' ro ', ' rw '), upload[2]],
+                  [upload[0], upload[1], upload[2].replace(' rw ', ' ro ')],
+                  [upload[0].replace(' ro ', ' rw '), *upload[1:]]):
+        reject(lambda: prod.check_origins(wrong, 'r2'))
+    for name, origin in prod.ORIGINS.items():
+        action, sample = ('r2', upload) if name == 'queue' else ('gate', lines)
         for replacement in (origin+'2', origin+'/../data', prod.ORIGINS['source']+'/archive'):
-            reject(lambda: prod.check_origins([line.replace(origin, replacement) for line in lines], 'gate'))
+            reject(lambda: prod.check_origins([line.replace(origin, replacement) for line in sample], action))
     print('PASS disabled checkout, strict approval, credentials, mount origins, alias and nesting denial')
 
 
@@ -147,7 +195,7 @@ def exercise_production(lab, seed):
         if point:
             cfg.update(stamp=point['stamp'], sha256=point['sha256'])
         # Replace all host boundaries before invoking the production orchestrator.
-        with (patch.object(prod, 'BASE', lab), patch.object(prod, 'check_identity'),
+        with (patch.object(prod, 'BASE', lab), patch.object(prod, 'check_identity'), patch.object(prod, 'check_host_access'),
               patch.object(prod, 'approval', return_value=prod.parse_approval(json.dumps(cfg), action)),
               patch.object(prod, 'credential', return_value=secret), patch('os.statvfs', side_effect=flags),
               patch.object(prod, 'open', return_value=io.StringIO('\n'.join(mount_table(action))), create=True),

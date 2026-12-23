@@ -166,18 +166,19 @@ def exercise_r2(lab, seed):
           patch.object(prod, 'BASE', lab), patch.object(prod, 'root_tree'),
           patch.object(prod, 'read_fixed', return_value=json.dumps(cfg | {'mode': 'plan'})),
           patch.object(r2_sync, 'client_for', side_effect=AssertionError('no credentials for plan')),
-          patch.object(r2_sync, 'os') as identity,
-          patch('pwd.getpwuid', return_value=type('User', (), {'pw_name': 'shanwai-r2', 'pw_gid': 999}))):
+          patch.object(prod, 'protect_process'), patch.object(prod, 'check_host_access'),
+          patch.object(prod, 'os') as identity, patch.object(r2_sync, 'os') as mount_os,
+          patch('pwd.getpwuid', return_value=type('User', (), {'pw_name': 'shanwai', 'pw_gid': 999}))):
         identity.getuid.return_value = identity.geteuid.return_value = identity.getegid.return_value = 999
         identity.getgroups.return_value = []
-        identity.statvfs.return_value.f_flag = os.ST_RDONLY
-        identity.ST_RDONLY = os.ST_RDONLY
-        root_row, _, archive_row, _ = mount_table('status')
-        table = root_row+'\n'+archive_row
+        mount_os.statvfs.return_value.f_flag = os.ST_RDONLY
+        mount_os.ST_RDONLY = os.ST_RDONLY
+        table = '\n'.join(mount_table('r2'))
         with patch.object(r2_sync, 'open', return_value=io.StringIO(table), create=True):
             assert r2_sync.run()['pending'] == 2 and not any(isolated.iterdir())
         identity.getuid.return_value = 0
-        fails('binding', r2_sync.run)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            assert r2_sync.main() == 1 and json.loads(out.getvalue())['reason'] == 'binding'
 
     def run(**changes):
         config = r2_sync.config(json.dumps(cfg | changes))

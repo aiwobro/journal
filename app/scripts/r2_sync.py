@@ -3,7 +3,6 @@ import contextlib
 import json
 import os
 from pathlib import Path
-import pwd
 import re
 import stat
 import sys
@@ -11,7 +10,7 @@ import time
 
 INSTALL = Path('/usr/local/lib/shanwai-backup')
 BASE = Path('/run/shanwai-r2')
-STATE = Path('/var/lib/shanwai-r2')
+STATE = BASE/'queue'
 APPROVAL = Path('/etc/shanwai-r2/approval.json')
 
 if __name__ == '__main__':
@@ -87,16 +86,12 @@ def scheduled(archive, db, cfg, client):
 
 
 def run():
-    uid = os.geteuid()
-    check(uid == os.getuid() and uid != 0, 'binding')
-    user = pwd.getpwuid(uid)
-    check(user.pw_name == 'shanwai-r2' and os.getegid() == user.pw_gid != 0 and
-          set(os.getgroups()) <= {user.pw_gid}, 'binding')
-    for path in (INSTALL, APPROVAL.parent, BASE, STATE.parent):
-        prod.root_tree(path)
+    prod.check_identity(mount_base=BASE)
+    prod.root_tree(APPROVAL.parent)
     cfg = config(prod.read_fixed(APPROVAL, 0, 4096))
+    prod.check_host_access('r2')
     with open('/proc/self/mountinfo', encoding='utf8', errors='surrogateescape') as lines:
-        mounts = prod.check_origins(lines, 'status', mount_base=BASE)
+        mounts = prod.check_origins(lines, 'r2', mount_base=BASE)
     _, archive, _ = online.check_volumes(BASE, 'status', mounts)
     check(os.statvfs(archive).f_flag & os.ST_RDONLY and not archive.samefile(STATE), 'binding')
     path = STATE/(cfg['account_id']+'-'+cfg['first']+'.sqlite')

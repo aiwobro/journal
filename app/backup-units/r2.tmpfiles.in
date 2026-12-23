@@ -1,0 +1,4 @@
+# The website must not be able to traverse the parent of the upload queue.
+d /var/lib/shanwai-r2 0700 root root -
+d /var/lib/shanwai-r2/queue 0700 shanwai shanwai -
+d /run/shanwai-r2 0755 root root -

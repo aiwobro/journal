@@ -1,4 +1,5 @@
 """Systemd-only adapter. Never take paths, a release or key material from the CLI."""
+import ctypes
 import hashlib
 import hmac
 import json
@@ -14,8 +15,8 @@ import time
 INSTALL = Path('/usr/local/lib/shanwai-backup')
 BASE = Path('/run/shanwai-continuity')
 APPROVAL = Path('/etc/shanwai-backup/approval.json')
-ORIGINS = {'source': '/opt/shanwai/data', 'archive': '/var/backups/shanwai/continuous',
-           'restore': '/var/lib/shanwai-backup/restore'}
+ORIGINS = {'source': '/opt/shanwai/data', 'archive': '/var/backups/shanwai/private/continuous',
+           'restore': '/var/lib/shanwai-backup/restore', 'queue': '/var/lib/shanwai-r2/queue'}
 ACTIONS = ('preflight', 'full', 'tick', 'status', 'plan', 'restore', 'gate')
 
 # Fail before resolving any host account, mounts, configuration or credentials in a checkout.
@@ -41,14 +42,36 @@ def root_tree(directory):
         require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022, 'binding')
 
 
-def check_identity():
+def protect_process():
+    # Same UID as the website: block ordinary ptrace and /proc/<pid>/{root,fd} inspection.
+    prctl = ctypes.CDLL(None).prctl
+    pr_set_dumpable, pr_get_dumpable = 4, 3
+    require(prctl(pr_set_dumpable, 0, 0, 0, 0) == 0 and prctl(pr_get_dumpable, 0, 0, 0, 0) == 0, 'binding')
+
+
+def check_identity(*, mount_base=None):
     uid = os.geteuid()
     require(uid != 0 and uid == os.getuid(), 'binding')
     account = pwd.getpwuid(uid)
-    require(account.pw_name == 'shanwai-backup' and os.getegid() == account.pw_gid != 0 and
+    require(account.pw_name == 'shanwai' and os.getegid() == account.pw_gid != 0 and
             set(os.getgroups()) <= {account.pw_gid}, 'binding')
+    protect_process()
     root_tree(INSTALL)
-    root_tree(BASE)
+    root_tree(BASE if mount_base is None else mount_base)
+
+
+def check_host_access(action):
+    # Only the service-private bind destinations should be usable, not their host aliases.
+    private = ['archive']
+    if action in ('restore', 'gate'):
+        private.append('restore')
+    if action == 'r2':
+        private.append('queue')
+        require(not os.access('/opt/shanwai', os.X_OK), 'binding')
+    elif action in ('preflight', 'tick', 'full', 'gate'):
+        require(not os.access(ORIGINS['source'], os.W_OK), 'binding')
+    for name in private:
+        require(not os.access(Path(ORIGINS[name]).parent, os.X_OK), 'binding')
 
 
 def read_fixed(path, owner, limit, *, private=False):
@@ -109,6 +132,8 @@ def check_origins(lines, action, *, mount_base=None):
     # Only support a single local filesystem rooted at /, with no nested/stacked binds.
     base = BASE if mount_base is None else mount_base
     names = ['archive']
+    if action == 'r2':
+        names.append('queue')
     if action in ('preflight', 'full', 'tick', 'gate'):
         names.append('source')
     if action in ('restore', 'gate'):
@@ -120,12 +145,11 @@ def check_origins(lines, action, *, mount_base=None):
         if path == '/' or path.startswith(str(base)+'/'):
             require(path not in mounts, 'binding')
             mounts[path] = fields[2], fields[3], fields[5].split(','), fields[fields.index('-')+1]
-    require('/' in mounts, 'binding')
-    device, root, _, fs = mounts['/']
-    require(root == '/' and fs in ('ext4', 'xfs'), 'binding')
+    require(set(mounts) == {'/', *(str(base/name) for name in names)}, 'binding')
+    device, root, root_flags, fs = mounts['/']
+    require(root == '/' and 'ro' in root_flags and fs in ('ext4', 'xfs'), 'binding')
     for name in names:
         path = str(base/name)
-        require(path in mounts and not any(m.startswith(path+'/') for m in mounts), 'binding')
         dev, origin, flags, kind = mounts[path]
         require((dev, origin, kind) == (device, ORIGINS[name], fs), 'binding')
         readonly = name == 'source' or name == 'archive' and action not in ('tick', 'full')
@@ -158,6 +182,7 @@ def preflight(source, archive, key):
 def run(action):
     check_identity()
     config = approval(action)
+    check_host_access(action)
     with open('/proc/self/mountinfo', encoding='utf8', errors='surrogateescape') as info:
         mounts = check_origins(info, action)
     source, archive, target = online.check_volumes(BASE, action, mounts)

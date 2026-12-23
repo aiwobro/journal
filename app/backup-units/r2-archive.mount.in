@@ -1,9 +1,0 @@
-[Unit]
-Description=Read-only ID-mapped Shanwai ciphertext for R2 replication
-
-[Mount]
-What=/var/backups/shanwai/continuous
-Where=/run/shanwai-r2/archive
-Type=none
-Options=bind,ro,nodev,nosuid,noexec,X-mount.idmap=u:R2_UID:BACKUP_UID:1
-DirectoryMode=0755

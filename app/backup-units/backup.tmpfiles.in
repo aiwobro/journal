@@ -1,0 +1,5 @@
+# Only for new, reviewed directories. Never change the site data or GPG archive parent.
+d /var/backups/shanwai/private 0700 root root -
+d /var/backups/shanwai/private/continuous 0700 shanwai shanwai -
+d /var/lib/shanwai-backup 0700 root root -
+d /run/shanwai-continuity 0755 root root -
