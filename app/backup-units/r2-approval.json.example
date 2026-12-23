@@ -1,0 +1,8 @@
+{
+  "enabled": false,
+  "mode": "plan",
+  "account_id": "REPLACE_WITH_ACCOUNT_ID",
+  "first": "REPLACE_WITH_APPROVED_FIRST_FULL_STAMP",
+  "first_sha256": "REPLACE_WITH_TRUSTED_INDEX_SHA256",
+  "max_bytes": 0
+}

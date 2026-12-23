@@ -112,7 +112,7 @@ def capture(source, archive, now, key, release, latest, force, *, bound):
         if latest and not force:
             prior, _ = c.load_index(points/('ready-'+latest), latest, key)
         with online_source.snapshot(source, bound=bound) as snapshot:
-            result = c.seal(work, stamp, key, release, prior, *snapshot)
+            result = c.seal(work, stamp, key, release, prior, *snapshot, transport=True)
         result['low_space'] |= shutil.disk_usage(points).free <= policy.WARNING
         result.update(last_success_stamp=stamp, last_full_stamp=stamp if result['full'] else prior['full'])
         c.publish(work, stamp)

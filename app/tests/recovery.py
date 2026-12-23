@@ -301,7 +301,14 @@ if __name__ == '__main__':
     parser.add_argument('--online', action='store_true', help='exercise the live WAL backup adapter in a private lab')
     parser.add_argument('--production', action='store_true', help='simulate the authorized entry with fake mounts only')
     parser.add_argument('--kit', action='store_true', help='cold-start the standalone offline recovery tool')
+    parser.add_argument('--r2', action='store_true', help='exercise signed R2 transfers against an in-memory endpoint')
     args = parser.parse_args()
+    if args.r2:
+        if any(value for name, value in vars(args).items() if name != 'r2'):
+            parser.error('--r2 is an isolated transfer test')
+        from r2_checks import exercise_r2
+        exercise_r2(initialized(), seed)
+        sys.exit(0)
     if args.kit:
         if args.production or args.vault or args.legacy or args.http or args.continuity or args.online:
             parser.error('--kit is an isolated recovery test')

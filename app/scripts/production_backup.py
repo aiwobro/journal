@@ -104,9 +104,10 @@ def credential(action):
     return read_fixed(directory/'archive.key', os.geteuid(), 32, private=True)
 
 
-def check_origins(lines, action):
+def check_origins(lines, action, *, mount_base=None):
     # mountinfo root is relative to the filesystem root, not the namespace path.
     # Only support a single local filesystem rooted at /, with no nested/stacked binds.
+    base = BASE if mount_base is None else mount_base
     names = ['archive']
     if action in ('preflight', 'full', 'tick', 'gate'):
         names.append('source')
@@ -116,14 +117,14 @@ def check_origins(lines, action):
     for line in lines:
         fields = line.split()
         path = fields[4]
-        if path == '/' or path.startswith(str(BASE)+'/'):
+        if path == '/' or path.startswith(str(base)+'/'):
             require(path not in mounts, 'binding')
             mounts[path] = fields[2], fields[3], fields[5].split(','), fields[fields.index('-')+1]
     require('/' in mounts, 'binding')
     device, root, _, fs = mounts['/']
     require(root == '/' and fs in ('ext4', 'xfs'), 'binding')
     for name in names:
-        path = str(BASE/name)
+        path = str(base/name)
         require(path in mounts and not any(m.startswith(path+'/') for m in mounts), 'binding')
         dev, origin, flags, kind = mounts[path]
         require((dev, origin, kind) == (device, ORIGINS[name], fs), 'binding')
@@ -146,7 +147,7 @@ def preflight(source, archive, key):
                     size += identity[1]
         # Conservative full + independent drill estimate, not a disk reservation.
         restore = size+len(files)*8192+c.MAX_INDEX
-        needed = 2*restore + c.vault.TAG*(size//r.CHUNK+len(files)) + 8192
+        needed = 2*restore + c.MAX_INDEX + c.vault.TAG*(size//r.CHUNK+len(files)) + 8192
         c.space(archive, needed)
         free = shutil.disk_usage(archive).free
     return dict(state='preflight', schema=schema, free_bytes=free, required_bytes=needed+r.RESERVE,

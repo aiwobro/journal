@@ -88,10 +88,10 @@ def exercise_online(lab, seed):
             save('SAVE-1')  # commit after read transaction starts, before backup_step
             return original_copy(*args, **kwargs)
 
-        def during_seal(*args):
+        def during_seal(*args, **kwargs):
             save('SAVE-2')
             assert writer.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0] == 0
-            return original_seal(*args)
+            return original_seal(*args, **kwargs)
 
         with patch('continuity.snapshot', side_effect=during_copy), patch('continuity.seal', side_effect=during_seal):
             first = run('tick', 0)
@@ -126,8 +126,8 @@ def exercise_online(lab, seed):
             assert 0 < state['retry_after_seconds'] <= 1800
         partial = source/'video/1/originals'/('c'*64+'.original')
 
-        def upload(*args):
-            result = original_seal(*args)
+        def upload(*args, **kwargs):
+            result = original_seal(*args, **kwargs)
             partial.write_bytes(b'NEXT')  # same size, different contents
             return result
 

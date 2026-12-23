@@ -33,7 +33,7 @@ def templates(lab):
     python.write_text('#!/bin/false\n')
     python.chmod(0o700)
     for name in ('sysinit.target', 'basic.target', 'local-fs.target', 'timers.target', 'shutdown.target',
-                 'time-set.target', 'time-sync.target', 'umount.target', 'local-fs-pre.target', '-.mount'):
+                 'time-set.target', 'time-sync.target', 'umount.target', 'local-fs-pre.target', 'network-online.target', '-.mount'):
         (units/name).write_text('[Unit]\nDefaultDependencies=no\n')
     timer = 'shanwai-backup.timer'
     service = 'shanwai-backup@.service'
@@ -52,7 +52,16 @@ def templates(lab):
     spec = (UNITS/'source.mount.in').read_text()
     assert 'bind,ro,nodev,nosuid,noexec' in spec and prod.ORIGINS['source'] in spec
     (units/mount).write_text(spec.replace('BACKUP_UID', '12345').replace('SITE_UID', '12346'))
-    check = [timer, mount]
+    remote = r'run-shanwai\x2dr2-archive.mount'
+    spec = (UNITS/'r2-archive.mount.in').read_text()
+    assert 'bind,ro,nodev,nosuid,noexec' in spec and prod.ORIGINS['archive'] in spec
+    (units/remote).write_text(spec.replace('BACKUP_UID', '12345').replace('R2_UID', '12347'))
+    for name in ('shanwai-r2.service', 'shanwai-r2.timer'):
+        shutil.copy(UNITS/name, units)
+    upload = (units/'shanwai-r2.service').read_text()
+    assert 'User=shanwai-r2' in upload and 'archive.key' not in upload and 'LoadCredential=r2.json:' in upload
+    assert 'AssertPathIsMountPoint=/run/shanwai-r2/archive' in upload and 'ProtectSystem=strict' in upload
+    check = [timer, mount, remote, 'shanwai-r2.service', 'shanwai-r2.timer']
     for action in prod.ACTIONS:
         name = service.replace('@', '@'+action)
         check.append(name)
@@ -68,7 +77,7 @@ def templates(lab):
                            '--recursive-errors=no', *check], capture_output=True, timeout=15,
                           env={'PATH': '/usr/bin:/bin', 'LC_ALL': 'C'})
     assert not proc.returncode and not proc.stderr, proc.stderr.decode()[:800]
-    print('PASS offline systemd verification: mount, timer and seven service instances')
+    print('PASS offline systemd verification: local and R2 mounts, timers and service instances')
 
 
 def mount_table(action):

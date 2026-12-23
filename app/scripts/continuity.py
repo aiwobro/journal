@@ -58,7 +58,7 @@ def write_object(path, stream, size, key):
         os.fsync(out.fileno())
 
 
-def read_object(path, key, size=None, out=None):
+def read_object(path, key, size=None, out=None, *, cipher=None):
     length = r.regular(path)[1]
     with path.open('rb') as stream:
         header = stream.read(vault.HEADER)
@@ -66,10 +66,14 @@ def read_object(path, key, size=None, out=None):
         n = int.from_bytes(header[-4:], 'big')
         require((0 < n <= MAX_INDEX) if size is None else n == size, 'size')
         require(length == vault.HEADER + n + vault.TAG * max(1, (n+CHUNK-1)//CHUNK), 'length')
+        if cipher is not None:
+            cipher.update(header)
         decrypt = vault.frames(key, header, decrypt=True)
         digest = hashlib.sha256()
         for block in (vault.blocks(stream, n, vault.TAG) if n else [stream.read(vault.TAG)]):
             plain = decrypt(block)
+            if cipher is not None:
+                cipher.update(block)
             digest.update(plain)
             if out is not None:
                 out.write(plain)
@@ -115,7 +119,7 @@ def load_index(folder, stamp, key, pin=None):
     return index, sha
 
 
-def verify_objects(folder, index, key, target=None):
+def verify_objects(folder, index, key, target=None, *, transport=None):
     for name, (size, checksum, origin, number) in index['files'].items():
         base = folder if origin == index['stamp'] else folder.parent/('ready-'+origin)
         r.directory(base)
@@ -123,7 +127,11 @@ def verify_objects(folder, index, key, target=None):
             space(target, size + 4096)
             (target/name).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with ((target/name).open('xb') if target is not None else contextlib.nullcontext()) as out:
-            require(read_object(base/str(number), key, size, out) == checksum, 'checksum')
+            path = base/str(number)
+            cipher = hashlib.sha256() if transport is not None else None
+            require(read_object(path, key, size, out, cipher=cipher) == checksum, 'checksum')
+            if cipher is not None:
+                transport.append([origin, number, r.regular(path)[1], cipher.hexdigest()])
 
 
 def restore_size(index):
@@ -171,7 +179,7 @@ def check_source(lab, index):
             require(checksum == row[1], 'source changed')
 
 
-def seal(folder, stamp, key, release, prior, items, schema, raw, open_media):
+def seal(folder, stamp, key, release, prior, items, schema, raw, open_media, *, transport=False):
     """Write and authenticate a pending point. Caller must still validate the source before publication."""
     if prior and (prior['schema'] != schema or int(stamp)-int(prior['full']) >= FULL_INTERVAL):
         prior = None
@@ -195,7 +203,7 @@ def seal(folder, stamp, key, release, prior, items, schema, raw, open_media):
     # Keep room for a separate recovery copy, including existing failed runs in disk_usage.
     needed = sum(files[name][0] + 8192 + vault.TAG * (files[name][0]//CHUNK + 1)
                  for name in new) + len(manifest) + 8192
-    space(folder, needed + restore_size(index))
+    space(folder, needed + restore_size(index) + (MAX_INDEX if transport else 0))
     for name in new:
         size, _, _, number = files[name]
         with (io.BytesIO(raw) if name == DB else open_media(name)) as stream:
@@ -203,7 +211,18 @@ def seal(folder, stamp, key, release, prior, items, schema, raw, open_media):
     write_object(folder/'index', io.BytesIO(manifest), len(manifest), key)
     decoded, sha = load_index(folder, stamp, key)
     require(decoded == index, 'index mismatch')
-    verify_objects(folder, index, key)
+    objects = [] if transport else None
+    verify_objects(folder, index, key, transport=objects)
+    if transport:
+        # Local only: no paths, plaintext hashes, release details or keys. Publish with the point.
+        receipt = [stamp, index['full'], sorted(objects), r.regular(folder/'index')[1], sha]
+        raw_receipt = json.dumps(receipt, separators=(',', ':')).encode('ascii')
+        require(len(raw_receipt) <= MAX_INDEX, 'index limit')
+        space(folder, len(raw_receipt)+restore_size(index))
+        with (folder/('transport-'+hashlib.sha256(raw_receipt).hexdigest())).open('xb') as out:
+            out.write(raw_receipt)
+            out.flush()
+            os.fsync(out.fileno())
     space(folder, restore_size(index))
     low = shutil.disk_usage(folder).free <= RESERVE + 2*restore_size(index)
     return dict(state='verified', low_space=low, stamp=stamp, sha256=sha, full=index['full'] == stamp,

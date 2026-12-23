@@ -1,0 +1,12 @@
+[Unit]
+Description=Check Shanwai off-site replication queue
+
+[Timer]
+Unit=shanwai-r2.service
+OnCalendar=*-*-* *:07/15:00
+Persistent=yes
+AccuracySec=30s
+RandomizedDelaySec=90s
+
+[Install]
+WantedBy=timers.target
