@@ -300,7 +300,14 @@ if __name__ == '__main__':
     parser.add_argument('--continuity', action='store_true', help='run the repeating backup lab instead')
     parser.add_argument('--online', action='store_true', help='exercise the live WAL backup adapter in a private lab')
     parser.add_argument('--production', action='store_true', help='simulate the authorized entry with fake mounts only')
+    parser.add_argument('--kit', action='store_true', help='cold-start the standalone offline recovery tool')
     args = parser.parse_args()
+    if args.kit:
+        if args.production or args.vault or args.legacy or args.http or args.continuity or args.online:
+            parser.error('--kit is an isolated recovery test')
+        from restore_kit_checks import exercise_kit
+        exercise_kit(initialized(), seed)
+        sys.exit(0)
     if args.production:
         if args.vault or args.legacy or args.http or args.continuity or args.online:
             parser.error('--production is an isolated boundary test')

@@ -224,7 +224,8 @@ def capture(lab, folder, stamp, key, release, prior):
 
 
 def recover(folder, index, key, *, destination=None):
-    space(folder, restore_size(index))
+    # An offline download may live on a different, read-only volume.
+    space(destination or r.RUNS, restore_size(index))
     lab = destination or Path(tempfile.mkdtemp(prefix='recovery-', dir=r.RUNS))
     work = r.stage(lab, 'restored', restore_size(index))
     verify_objects(folder, index, key, work)
